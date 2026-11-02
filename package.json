@@ -1,39 +1,19 @@
 {
-  "name": "react-example",
+  "name": "ca-presales-tracker",
   "private": true,
   "version": "0.0.0",
-  "type": "module",
+  "description": "Root scripts only — apps keep their own package.json / lockfiles",
   "scripts": {
-    "dev": "vite --port=3000 --host=0.0.0.0",
-    "build": "vite build",
-    "preview": "vite preview",
-    "clean": "rm -rf dist",
-    "lint": "tsc --noEmit"
-  },
-  "dependencies": {
-    "@fontsource-variable/geist": "^5.3.0",
-    "@tailwindcss/vite": "^4.3.3",
-    "@vitejs/plugin-react": "^6.1.1",
-    "class-variance-authority": "^0.7.1",
-    "cn": "^0.5.0",
-    "dotenv": "^17.2.3",
-    "lucide-react": "^0.546.0",
-    "motion": "^12.23.24",
-    "radix-ui": "^1.8.1",
-    "react": "^19.0.1",
-    "react-dom": "^19.0.1",
-    "shadcn": "^4.22.0",
-    "tw-animate-css": "^1.4.0",
-    "vite": "^8.3.0"
+    "dev": "concurrently -n web,api -c cyan,magenta \"npm run dev --prefix apps/web\" \"npm run dev --prefix apps/backend\"",
+    "dev:web": "npm run dev --prefix apps/web",
+    "dev:backend": "npm run dev --prefix apps/backend",
+    "build:web": "npm run build --prefix apps/web",
+    "build:backend": "npm run build --prefix apps/backend",
+    "test": "npm run test --prefix apps/web",
+    "migrate": "npm run migrate --prefix apps/backend",
+    "seed": "npm run seed --prefix apps/backend"
   },
   "devDependencies": {
-    "@types/node": "^22.14.0",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "autoprefixer": "^10.4.21",
-    "esbuild": "^0.28.2",
-    "tailwindcss": "^4.3.3",
-    "tsx": "^4.21.0",
-    "typescript": "^7.0.2"
+    "concurrently": "^9.2.1"
   }
 }

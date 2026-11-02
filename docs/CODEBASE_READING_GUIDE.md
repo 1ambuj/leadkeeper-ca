@@ -1,4 +1,4 @@
-# 📚 SSA Pre-Sales Tracker - Codebase Reading Guide
+# ?? SSA Pre-Sales Tracker - Codebase Reading Guide
 
 **Version:** 1.0  
 **Last Updated:** October 15, 2026  
@@ -6,7 +6,7 @@
 
 ---
 
-## 🎯 How to Use This Guide
+## ?? How to Use This Guide
 
 This guide provides the **optimal reading order** to understand the codebase from foundation to implementation. Follow this sequence to build a complete mental model of how the application works.
 
@@ -14,13 +14,13 @@ This guide provides the **optimal reading order** to understand the codebase fro
 
 ---
 
-## 📖 Reading Order: Foundation to Implementation
+## ?? Reading Order: Foundation to Implementation
 
 ### **Phase 1: Understanding the Data (START HERE)**
 
 These files define WHAT data your application manages.
 
-#### 1️⃣ **`src/types/index.ts`** ⭐ START HERE
+#### 1?? **`src/types/index.ts`** ? START HERE
 **Read First!** This is your application's dictionary.
 
 **What it contains:**
@@ -47,13 +47,13 @@ These files define WHAT data your application manages.
 - Timestamps (created, updated)
 
 // Status Flow:
-new → contacted → consultation_scheduled → proposal_sent → 
-won/lost → closed/archived
+new ? contacted ? consultation_scheduled ? proposal_sent ? 
+won/lost ? closed/archived
 ```
 
 ---
 
-#### 2️⃣ **`src/config/appConfig.ts`**
+#### 2?? **`src/config/appConfig.ts`**
 **Configuration constants**
 
 **What it contains:**
@@ -78,7 +78,7 @@ won/lost → closed/archived
 
 These files define HOW your application makes decisions.
 
-#### 3️⃣ **`src/domain/validation.ts`**
+#### 3?? **`packages/shared/domain/validation.ts`**
 **Data validation rules**
 
 **What it contains:**
@@ -89,8 +89,8 @@ These files define HOW your application makes decisions.
 
 **Logic flow:**
 ```
-User enters data → Validation checks → 
-✅ Valid: Continue | ❌ Invalid: Show error
+User enters data ? Validation checks ? 
+? Valid: Continue | ? Invalid: Show error
 ```
 
 **Key functions:**
@@ -100,7 +100,7 @@ User enters data → Validation checks →
 
 ---
 
-#### 4️⃣ **`src/domain/statusRules.ts`**
+#### 4?? **`packages/shared/domain/statusRules.ts`**
 **Status transition rules**
 
 **What it contains:**
@@ -110,19 +110,19 @@ User enters data → Validation checks →
 
 **Logic flow:**
 ```
-Current Status → User requests change → Check if allowed → 
-✅ Allowed: Update | ❌ Not allowed: Block
+Current Status ? User requests change ? Check if allowed ? 
+? Allowed: Update | ? Not allowed: Block
 ```
 
 **Example:**
 ```
 Can't go from "new" directly to "won"
-Must go: new → contacted → consultation → proposal → won
+Must go: new ? contacted ? consultation ? proposal ? won
 ```
 
 ---
 
-#### 5️⃣ **`src/domain/leadRules.ts`**
+#### 5?? **`packages/shared/domain/leadRules.ts`**
 **Lead lifecycle rules**
 
 **What it contains:**
@@ -138,7 +138,7 @@ Must go: new → contacted → consultation → proposal → won
 
 ---
 
-#### 6️⃣ **`src/domain/followUpRules.ts`** ⭐ IMPORTANT
+#### 6?? **`packages/shared/domain/followUpRules.ts`** ? IMPORTANT
 **Follow-up scheduling logic**
 
 **What it contains:**
@@ -149,8 +149,8 @@ Must go: new → contacted → consultation → proposal → won
 
 **Logic flow:**
 ```
-Status changes → Calculate next follow-up date → 
-Skip weekends/holidays → Create follow-up reminder
+Status changes ? Calculate next follow-up date ? 
+Skip weekends/holidays ? Create follow-up reminder
 ```
 
 **Key functions:**
@@ -160,13 +160,13 @@ Skip weekends/holidays → Create follow-up reminder
 
 **Working days logic:**
 ```
-If today is Friday → Next follow-up = Monday (skips weekend)
-If holiday → Skip to next working day
+If today is Friday ? Next follow-up = Monday (skips weekend)
+If holiday ? Skip to next working day
 ```
 
 ---
 
-#### 7️⃣ **`src/domain/escalationRules.ts`**
+#### 7?? **`packages/shared/domain/escalationRules.ts`**
 **Auto-escalation logic**
 
 **What it contains:**
@@ -176,13 +176,13 @@ If holiday → Skip to next working day
 
 **Logic flow:**
 ```
-Follow-up overdue by 3+ days → Auto-escalate → 
+Follow-up overdue by 3+ days ? Auto-escalate ? 
 Notify manager + assigned user
 ```
 
 ---
 
-#### 8️⃣ **`src/domain/index.ts`**
+#### 8?? **`packages/shared/domain/index.ts`**
 **Domain layer exports**
 
 Just exports all domain functions. Read last in this phase.
@@ -191,7 +191,7 @@ Just exports all domain functions. Read last in this phase.
 
 ### **Phase 3: Utilities (Helper Tools)**
 
-#### 9️⃣ **`src/utils/dateUtils.ts`**
+#### 9?? **`src/utils/dateUtils.ts`**
 **Date manipulation helpers**
 
 **What it contains:**
@@ -212,7 +212,7 @@ Just exports all domain functions. Read last in this phase.
 
 ### **Phase 4: Data Layer (Storage)**
 
-#### 🔟 **`src/services/storageHelper.ts`**
+#### ?? **`apps/web/src/services/storageHelper.ts`**
 **LocalStorage abstraction**
 
 **What it contains:**
@@ -233,13 +233,13 @@ Just exports all domain functions. Read last in this phase.
 
 **How it works:**
 ```
-Service needs data → storageHelper.loadFromStorage('leads') → 
+Service needs data ? storageHelper.loadFromStorage('leads') ? 
 Returns array of leads from browser storage
 ```
 
 ---
 
-#### 1️⃣1️⃣ **`src/data/seedData.ts`**
+#### 1??1?? **`src/data/seedData.ts`**
 **Initial demo data**
 
 **What it contains:**
@@ -264,7 +264,7 @@ Returns array of leads from browser storage
 
 Now you understand the data and rules. Services combine them into actions.
 
-#### 1️⃣2️⃣ **`src/services/userService.ts`**
+#### 1??2?? **`apps/web/src/services/userService.ts`**
 **User management**
 
 **What it contains:**
@@ -277,8 +277,8 @@ Now you understand the data and rules. Services combine them into actions.
 
 **Logic flow:**
 ```
-Component requests users → userService.getUsers() → 
-Load from storage → Return users array
+Component requests users ? userService.getUsers() ? 
+Load from storage ? Return users array
 ```
 
 **Key functions:**
@@ -290,7 +290,7 @@ Load from storage → Return users array
 
 ---
 
-#### 1️⃣3️⃣ **`src/services/activityLogService.ts`**
+#### 1??3?? **`apps/web/src/services/activityLogService.ts`**
 **Activity audit trail**
 
 **What it contains:**
@@ -301,8 +301,8 @@ Load from storage → Return users array
 
 **Logic flow:**
 ```
-Any action happens → logActivity() → 
-Create log entry with timestamp, user, action → Save to storage
+Any action happens ? logActivity() ? 
+Create log entry with timestamp, user, action ? Save to storage
 ```
 
 **Activity types:**
@@ -316,7 +316,7 @@ Create log entry with timestamp, user, action → Save to storage
 
 ---
 
-#### 1️⃣4️⃣ **`src/services/leadService.ts`** ⭐ CORE SERVICE
+#### 1??4?? **`apps/web/src/services/leadService.ts`** ? CORE SERVICE
 **Lead management (THE MAIN SERVICE)**
 
 **What it contains:**
@@ -349,7 +349,7 @@ Create log entry with timestamp, user, action → Save to storage
 
 **Status change logic:**
 ```
-updateLeadStatus(leadId, newStatus, userId) →
+updateLeadStatus(leadId, newStatus, userId) ?
   1. Validate status transition (statusRules)
   2. Update lead.status
   3. Set lead.statusChangedAt
@@ -361,7 +361,7 @@ updateLeadStatus(leadId, newStatus, userId) →
 
 ---
 
-#### 1️⃣5️⃣ **`src/services/followUpService.ts`** ⭐ IMPORTANT
+#### 1??5?? **`apps/web/src/services/followUpService.ts`** ? IMPORTANT
 **Follow-up management**
 
 **What it contains:**
@@ -373,7 +373,7 @@ updateLeadStatus(leadId, newStatus, userId) →
 
 **Logic flow - Auto-scheduling:**
 ```
-Lead status changes → followUpService.autoScheduleFollowUp() →
+Lead status changes ? followUpService.autoScheduleFollowUp() ?
   1. Get default interval from followUpRules
   2. Calculate next date (skip weekends/holidays)
   3. Create follow-up record
@@ -383,7 +383,7 @@ Lead status changes → followUpService.autoScheduleFollowUp() →
 
 **Logic flow - Completing follow-up:**
 ```
-User marks follow-up complete → completeFollowUp() →
+User marks follow-up complete ? completeFollowUp() ?
   1. Update follow-up.completedAt
   2. Update follow-up.completedBy
   3. Add completion notes
@@ -401,7 +401,7 @@ User marks follow-up complete → completeFollowUp() →
 
 ---
 
-#### 1️⃣6️⃣ **`src/services/consultationService.ts`**
+#### 1??6?? **`apps/web/src/services/consultationService.ts`**
 **Consultation (meeting) management**
 
 **What it contains:**
@@ -412,7 +412,7 @@ User marks follow-up complete → completeFollowUp() →
 
 **Logic flow:**
 ```
-User logs consultation → consultationService.logConsultation() →
+User logs consultation ? consultationService.logConsultation() ?
   1. Create consultation record
   2. Link to lead
   3. Record user who logged it
@@ -423,7 +423,7 @@ User logs consultation → consultationService.logConsultation() →
 
 ---
 
-#### 1️⃣7️⃣ **`src/services/noteService.ts`**
+#### 1??7?? **`apps/web/src/services/noteService.ts`**
 **Notes management**
 
 **What it contains:**
@@ -433,7 +433,7 @@ User logs consultation → consultationService.logConsultation() →
 
 **Simple service:**
 ```
-User adds note → noteService.addNote() →
+User adds note ? noteService.addNote() ?
   1. Create note with timestamp
   2. Link to lead
   3. Save to storage
@@ -442,7 +442,7 @@ User adds note → noteService.addNote() →
 
 ---
 
-#### 1️⃣8️⃣ **`src/services/notificationService.ts`**
+#### 1??8?? **`apps/web/src/services/notificationService.ts`**
 **Notification system**
 
 **What it contains:**
@@ -453,7 +453,7 @@ User adds note → noteService.addNote() →
 
 **Logic flow:**
 ```
-System event occurs → notificationService.createNotification() →
+System event occurs ? notificationService.createNotification() ?
   1. Create notification record
   2. Set recipient user
   3. Set notification type
@@ -471,7 +471,7 @@ System event occurs → notificationService.createNotification() →
 
 ---
 
-#### 1️⃣9️⃣ **`src/services/settingsService.ts`**
+#### 1??9?? **`apps/web/src/services/settingsService.ts`**
 **Settings management**
 
 **What it contains:**
@@ -489,7 +489,7 @@ System event occurs → notificationService.createNotification() →
 
 ---
 
-#### 2️⃣0️⃣ **`src/services/index.ts`**
+#### 2??0?? **`apps/web/src/services/index.ts`**
 **Service layer exports**
 
 Just exports all services. Read last in this phase.
@@ -498,7 +498,7 @@ Just exports all services. Read last in this phase.
 
 ### **Phase 6: State Management**
 
-#### 2️⃣1️⃣ **`src/context/AppContext.tsx`** ⭐ IMPORTANT
+#### 2??1?? **`src/context/AppContext.tsx`** ? IMPORTANT
 **Global state management**
 
 **What it contains:**
@@ -509,16 +509,16 @@ Just exports all services. Read last in this phase.
 
 **How it works:**
 ```
-AppContext wraps entire app →
+AppContext wraps entire app ?
   Any component can access:
     - All leads
     - All users
     - Current logged-in user
     - Functions to update data
 
-Component calls context.createLead() →
-  Context calls leadService.createLead() →
-  Context updates global state →
+Component calls context.createLead() ?
+  Context calls leadService.createLead() ?
+  Context updates global state ?
   All components re-render with new data
 ```
 
@@ -548,7 +548,7 @@ Now you understand data, rules, services, and state. Time to see the UI.
 
 #### **Component Reading Order:**
 
-#### 2️⃣2️⃣ **`src/components/Header.tsx`**
+#### 2??2?? **`src/components/Header.tsx`**
 **Navigation bar**
 
 **What it shows:**
@@ -561,7 +561,7 @@ Now you understand data, rules, services, and state. Time to see the UI.
 
 ---
 
-#### 2️⃣3️⃣ **`src/components/QuickAddLeadModal.tsx`**
+#### 2??3?? **`src/components/QuickAddLeadModal.tsx`**
 **Lead creation form**
 
 **What it does:**
@@ -581,7 +581,7 @@ Now you understand data, rules, services, and state. Time to see the UI.
 
 ---
 
-#### 2️⃣4️⃣ **`src/components/LeadListScreen.tsx`** ⭐ IMPORTANT
+#### 2??4?? **`src/components/LeadListScreen.tsx`** ? IMPORTANT
 **Main leads list view**
 
 **What it shows:**
@@ -593,11 +593,11 @@ Now you understand data, rules, services, and state. Time to see the UI.
 
 **Logic flow:**
 ```
-Component mounts →
-  Gets leads from context.leads →
-  Applies filters/search →
-  Renders table with filtered leads →
-  User clicks lead → Navigate to LeadDetailScreen
+Component mounts ?
+  Gets leads from context.leads ?
+  Applies filters/search ?
+  Renders table with filtered leads ?
+  User clicks lead ? Navigate to LeadDetailScreen
 ```
 
 **Key features:**
@@ -610,7 +610,7 @@ Component mounts →
 
 ---
 
-#### 2️⃣5️⃣ **`src/components/LeadDetailScreen.tsx`** ⭐ IMPORTANT
+#### 2??5?? **`src/components/LeadDetailScreen.tsx`** ? IMPORTANT
 **Individual lead details**
 
 **What it shows:**
@@ -639,7 +639,7 @@ Component mounts →
 
 ---
 
-#### 2️⃣6️⃣ **`src/components/TodayScreen.tsx`**
+#### 2??6?? **`src/components/TodayScreen.tsx`**
 **Today's dashboard**
 
 **What it shows:**
@@ -650,16 +650,16 @@ Component mounts →
 
 **Logic flow:**
 ```
-Component mounts →
-  Calls followUpService.getTodaysFollowUps() →
-  Calls followUpService.getOverdueFollowUps() →
-  Renders lists →
-  User clicks "Complete" → CompleteFollowUpModal opens
+Component mounts ?
+  Calls followUpService.getTodaysFollowUps() ?
+  Calls followUpService.getOverdueFollowUps() ?
+  Renders lists ?
+  User clicks "Complete" ? CompleteFollowUpModal opens
 ```
 
 ---
 
-#### 2️⃣7️⃣ **`src/components/ScheduleFollowUpModal.tsx`**
+#### 2??7?? **`src/components/ScheduleFollowUpModal.tsx`**
 **Follow-up scheduling form**
 
 **What it does:**
@@ -678,7 +678,7 @@ Component mounts →
 
 ---
 
-#### 2️⃣8️⃣ **`src/components/CompleteFollowUpModal.tsx`**
+#### 2??8?? **`src/components/CompleteFollowUpModal.tsx`**
 **Follow-up completion form**
 
 **What it does:**
@@ -691,7 +691,7 @@ Component mounts →
 
 ---
 
-#### 2️⃣9️⃣ **`src/components/LogConsultationModal.tsx`**
+#### 2??9?? **`src/components/LogConsultationModal.tsx`**
 **Consultation logging form**
 
 **What it does:**
@@ -707,7 +707,7 @@ Component mounts →
 
 ---
 
-#### 3️⃣0️⃣ **`src/components/CloseArchiveModal.tsx`**
+#### 3??0?? **`src/components/CloseArchiveModal.tsx`**
 **Lead closing/archiving**
 
 **What it does:**
@@ -719,7 +719,7 @@ Component mounts →
 
 ---
 
-#### 3️⃣1️⃣ **`src/components/NonWorkingDayPrompt.tsx`**
+#### 3??1?? **`src/components/NonWorkingDayPrompt.tsx`**
 **Weekend/holiday warning**
 
 **What it does:**
@@ -729,7 +729,7 @@ Component mounts →
 
 ---
 
-#### 3️⃣2️⃣ **`src/components/NotificationsModal.tsx`**
+#### 3??2?? **`src/components/NotificationsModal.tsx`**
 **Notifications center**
 
 **What it shows:**
@@ -739,14 +739,14 @@ Component mounts →
 - Action buttons
 
 **Actions:**
-- Click notification → Navigate to related lead
+- Click notification ? Navigate to related lead
 - Mark as read
 - Mark all as read
 - Clear all
 
 ---
 
-#### 3️⃣3️⃣ **`src/components/AdminDashboard.tsx`** ⭐ COMPLEX
+#### 3??3?? **`src/components/AdminDashboard.tsx`** ? COMPLEX
 **Admin analytics dashboard**
 
 **What it shows:**
@@ -757,7 +757,7 @@ Component mounts →
 - System health
 
 **Data calculations:**
-- Conversion rate = (won / total) × 100
+- Conversion rate = (won / total) ? 100
 - Average time to close
 - Follow-up completion rate
 - User performance metrics
@@ -766,7 +766,7 @@ Component mounts →
 
 ---
 
-#### 3️⃣4️⃣ **`src/components/AuditLogScreen.tsx`**
+#### 3??4?? **`src/components/AuditLogScreen.tsx`**
 **Activity audit trail viewer**
 
 **What it shows:**
@@ -779,7 +779,7 @@ Component mounts →
 
 ---
 
-#### 3️⃣5️⃣ **`src/components/UsersScreen.tsx`**
+#### 3??5?? **`src/components/UsersScreen.tsx`**
 **User management**
 
 **What it shows:**
@@ -796,7 +796,7 @@ Component mounts →
 
 ---
 
-#### 3️⃣6️⃣ **`src/components/SettingsScreen.tsx`**
+#### 3??6?? **`src/components/SettingsScreen.tsx`**
 **App settings**
 
 **What it allows:**
@@ -808,7 +808,7 @@ Component mounts →
 
 ---
 
-#### 3️⃣7️⃣ **`src/components/DataModelExplainerModal.tsx`**
+#### 3??7?? **`src/components/DataModelExplainerModal.tsx`**
 **Help/documentation modal**
 
 Shows data model explanation and help docs
@@ -817,7 +817,7 @@ Shows data model explanation and help docs
 
 ### **Phase 8: Application Entry Points**
 
-#### 3️⃣8️⃣ **`src/App.tsx`**
+#### 3??8?? **`src/App.tsx`**
 **Root component**
 
 **What it does:**
@@ -842,7 +842,7 @@ Shows data model explanation and help docs
 
 ---
 
-#### 3️⃣9️⃣ **`src/main.tsx`**
+#### 3??9?? **`src/main.tsx`**
 **Application bootstrap**
 
 **What it does:**
@@ -857,7 +857,7 @@ Shows data model explanation and help docs
 
 ---
 
-#### 4️⃣0️⃣ **`index.html`**
+#### 4??0?? **`index.html`**
 **HTML entry point**
 
 Basic HTML file with:
@@ -869,18 +869,18 @@ Basic HTML file with:
 
 ### **Phase 9: Configuration Files**
 
-#### 4️⃣1️⃣ **`tsconfig.json`**
+#### 4??1?? **`tsconfig.json`**
 TypeScript compiler configuration
 
-#### 4️⃣2️⃣ **`vite.config.ts`**
+#### 4??2?? **`vite.config.ts`**
 Vite bundler configuration
 
-#### 4️⃣3️⃣ **`package.json`**
+#### 4??3?? **`package.json`**
 Dependencies and scripts
 
 ---
 
-## 🔄 Data Flow Example: Complete Follow-Up
+## ?? Data Flow Example: Complete Follow-Up
 
 Let's trace a complete action through the entire system:
 
@@ -945,7 +945,7 @@ Let's trace a complete action through the entire system:
    - Header bell badge updates count
 
 10. USER SEES:
-    - Follow-up marked complete ✅
+    - Follow-up marked complete ?
     - Success message
     - Next follow-up appears in list
     - Notification badge increments
@@ -964,16 +964,16 @@ Let's trace a complete action through the entire system:
 
 ---
 
-## 🎯 Key Architectural Patterns
+## ?? Key Architectural Patterns
 
 ### **1. Layered Architecture**
 ```
 UI Layer (Components)
-    ↓ calls
+    ? calls
 Service Layer (Business Logic)
-    ↓ uses
+    ? uses
 Domain Layer (Business Rules)
-    ↓ validates
+    ? validates
 Data Layer (Storage)
 ```
 
@@ -992,13 +992,13 @@ Data Layer (Storage)
 
 ### **4. Dependency Flow**
 ```
-Components → Context → Services → Domain → Utils
+Components ? Context ? Services ? Domain ? Utils
 (Never backwards!)
 ```
 
 ---
 
-## 📝 Summary: Key Files to Master
+## ?? Summary: Key Files to Master
 
 **Must understand (90% of functionality):**
 1. `types/index.ts` - Data structures
@@ -1013,7 +1013,7 @@ Components → Context → Services → Domain → Utils
 
 ---
 
-## 🚀 Next Steps After Reading
+## ?? Next Steps After Reading
 
 1. **Run the app** and use it while reading code
 2. **Add console.log()** statements to trace data flow
@@ -1023,57 +1023,57 @@ Components → Context → Services → Domain → Utils
 
 ---
 
-## ❓ Quick Reference: "Where Do I Find..."
+## ? Quick Reference: "Where Do I Find..."
 
 **Where is data stored?**
-→ Browser localStorage (via storageHelper.ts)
+? Browser localStorage (via storageHelper.ts)
 
 **Where are leads created?**
-→ leadService.ts → createLead()
+? leadService.ts ? createLead()
 
 **Where are status changes handled?**
-→ leadService.ts → updateLeadStatus()
+? leadService.ts ? updateLeadStatus()
 
 **Where are follow-ups scheduled?**
-→ followUpService.ts → scheduleFollowUp()
+? followUpService.ts ? scheduleFollowUp()
 
 **Where are business rules defined?**
-→ domain/*.ts files
+? domain/*.ts files
 
 **Where is the UI built?**
-→ components/*.tsx files
+? components/*.tsx files
 
 **Where is global state managed?**
-→ context/AppContext.tsx
+? context/AppContext.tsx
 
 **Where are types defined?**
-→ types/index.ts
+? types/index.ts
 
 **Where is activity logged?**
-→ activityLogService.ts → logActivity()
+? activityLogService.ts ? logActivity()
 
 **Where are notifications created?**
-→ notificationService.ts → createNotification()
+? notificationService.ts ? createNotification()
 
 ---
 
-## 🎓 Understanding Checklist
+## ?? Understanding Checklist
 
 After reading, you should be able to answer:
 
-- ✅ What data structures exist?
-- ✅ How do statuses flow?
-- ✅ When are follow-ups auto-scheduled?
-- ✅ How is data stored and retrieved?
-- ✅ How do components share data?
-- ✅ What happens when a lead status changes?
-- ✅ How are working days calculated?
-- ✅ When are notifications created?
-- ✅ How is activity logged?
-- ✅ What are the user roles and permissions?
+- ? What data structures exist?
+- ? How do statuses flow?
+- ? When are follow-ups auto-scheduled?
+- ? How is data stored and retrieved?
+- ? How do components share data?
+- ? What happens when a lead status changes?
+- ? How are working days calculated?
+- ? When are notifications created?
+- ? How is activity logged?
+- ? What are the user roles and permissions?
 
 ---
 
-**Happy Learning! 🎉**
+**Happy Learning! ??**
 
 Start with Phase 1 and work your way through. Take your time, and remember: understanding the foundation (data + rules) makes everything else easy!

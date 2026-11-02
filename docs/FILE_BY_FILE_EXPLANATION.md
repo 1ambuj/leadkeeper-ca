@@ -1,10 +1,10 @@
-# 📄 File-by-File Detailed Explanation
+# ?? File-by-File Detailed Explanation
 
 **Purpose:** Deep dive into each file's logic, functions, and implementation details
 
 ---
 
-## 🗂️ Table of Contents
+## ??? Table of Contents
 
 1. [Types & Interfaces](#types--interfaces)
 2. [Configuration](#configuration)
@@ -243,7 +243,7 @@ export const STALE_LEAD_THRESHOLD_DAYS = 7  // Stale after 7 days no activity
 
 ## Domain Logic
 
-### `src/domain/validation.ts`
+### `packages/shared/domain/validation.ts`
 
 **Purpose:** Input validation functions
 
@@ -309,7 +309,7 @@ if (!valid) {
 
 ---
 
-### `src/domain/statusRules.ts`
+### `packages/shared/domain/statusRules.ts`
 
 **Purpose:** Status transition validation and logic
 
@@ -338,7 +338,7 @@ export function canTransitionStatus(
 ```
 
 **Logic:**
-- Prevents invalid status jumps (e.g., new → won)
+- Prevents invalid status jumps (e.g., new ? won)
 - Enforces pipeline progression
 - `closed` is terminal (except restore from archive)
 
@@ -372,7 +372,7 @@ export function getNextSteps(status: LeadStatus): string[] {
 
 ---
 
-### `src/domain/leadRules.ts`
+### `packages/shared/domain/leadRules.ts`
 
 **Purpose:** Lead lifecycle business rules
 
@@ -450,7 +450,7 @@ export function shouldAutoClose(lead: Lead): boolean {
 
 ---
 
-### `src/domain/followUpRules.ts`
+### `packages/shared/domain/followUpRules.ts`
 
 **Purpose:** Follow-up scheduling logic (CRITICAL FILE)
 
@@ -496,13 +496,13 @@ export function calculateNextFollowUpDate(
 ```
 Status: contacted (3 day interval)
 From: Friday, Jan 10
-Raw next date: Monday, Jan 13 ✅ (working day)
+Raw next date: Monday, Jan 13 ? (working day)
 Return: Monday, Jan 13
 
 Status: contacted (3 day interval)
 From: Thursday, Jan 9
-Raw next date: Sunday, Jan 12 ❌ (weekend)
-Move to: Monday, Jan 13 ✅ (working day)
+Raw next date: Sunday, Jan 12 ? (weekend)
+Move to: Monday, Jan 13 ? (working day)
 Return: Monday, Jan 13
 ```
 
@@ -544,7 +544,7 @@ export function shouldScheduleFollowUp(status: LeadStatus): boolean {
 
 ---
 
-### `src/domain/escalationRules.ts`
+### `packages/shared/domain/escalationRules.ts`
 
 **Purpose:** Auto-escalation logic for overdue follow-ups
 
@@ -671,7 +671,7 @@ export function isSameDay(date1: Date, date2: Date): boolean {
 
 ## Data Layer
 
-### `src/services/storageHelper.ts`
+### `apps/web/src/services/storageHelper.ts`
 
 **Purpose:** LocalStorage abstraction layer
 
@@ -788,7 +788,7 @@ export function loadSeedData(): void {
 
 ## Services
 
-### `src/services/activityLogService.ts`
+### `apps/web/src/services/activityLogService.ts`
 
 **Purpose:** Activity audit trail
 

@@ -1,25 +1,25 @@
-# ⚡ Quick Reference Cheat Sheet
+# ? Quick Reference Cheat Sheet
 
 Fast lookup for common tasks and patterns.
 
 ---
 
-## 📂 File Locations (Quick Find)
+## ?? File Locations (Quick Find)
 
 ```
 Types:        src/types/index.ts
 Config:       src/config/appConfig.ts
 Context:      src/context/AppContext.tsx
-Storage:      src/services/storageHelper.ts
+Storage:      apps/web/src/services/storageHelper.ts
 
-Services:     src/services/
+Services:     apps/web/src/services/
   - Lead:           leadService.ts
   - Follow-up:      followUpService.ts
   - User:           userService.ts
   - Notification:   notificationService.ts
   - Activity Log:   activityLogService.ts
 
-Domain Rules: src/domain/
+Domain Rules: packages/shared/domain/
   - Validation:     validation.ts
   - Status:         statusRules.ts
   - Follow-ups:     followUpRules.ts
@@ -39,7 +39,7 @@ Components:   src/components/
 
 ---
 
-## 🎯 Common Tasks
+## ?? Common Tasks
 
 ### Add a New Lead
 
@@ -62,7 +62,7 @@ const newLead = createLead({
 })
 ```
 
-**Service:** `leadService.ts → createLead()`
+**Service:** `leadService.ts ? createLead()`
 
 ---
 
@@ -84,8 +84,8 @@ updateLeadStatus(lead.id, newStatus, currentUser.id)
 // This auto-schedules follow-up if needed
 ```
 
-**Service:** `leadService.ts → updateLeadStatus()`  
-**Rules:** `statusRules.ts → canTransitionStatus()`
+**Service:** `leadService.ts ? updateLeadStatus()`  
+**Rules:** `statusRules.ts ? canTransitionStatus()`
 
 ---
 
@@ -118,8 +118,8 @@ scheduleFollowUp({
 })
 ```
 
-**Service:** `followUpService.ts → scheduleFollowUp()`  
-**Rules:** `followUpRules.ts → calculateNextFollowUpDate()`
+**Service:** `followUpService.ts ? scheduleFollowUp()`  
+**Rules:** `followUpRules.ts ? calculateNextFollowUpDate()`
 
 ---
 
@@ -138,7 +138,7 @@ completeFollowUp(followUp.id, {
 // This may auto-schedule next follow-up
 ```
 
-**Service:** `followUpService.ts → completeFollowUp()`
+**Service:** `followUpService.ts ? completeFollowUp()`
 
 ---
 
@@ -158,7 +158,7 @@ logActivity(
 )
 ```
 
-**Service:** `activityLogService.ts → logActivity()`
+**Service:** `activityLogService.ts ? logActivity()`
 
 ---
 
@@ -176,37 +176,37 @@ createNotification({
 })
 ```
 
-**Service:** `notificationService.ts → createNotification()`
+**Service:** `notificationService.ts ? createNotification()`
 
 ---
 
-## 🔄 Data Flow Pattern
+## ?? Data Flow Pattern
 
 **Every action follows this pattern:**
 
 ```
 1. User Interaction (Component)
-   ↓
+   ?
 2. Context Method Call
-   ↓
+   ?
 3. Service Method
-   ↓
+   ?
 4. Domain Validation/Rules
-   ↓
+   ?
 5. Storage (save/load)
-   ↓
+   ?
 6. Log Activity
-   ↓
+   ?
 7. Create Notification (if needed)
-   ↓
+   ?
 8. Update Global State
-   ↓
+   ?
 9. UI Re-renders
 ```
 
 ---
 
-## 📋 Storage Keys
+## ?? Storage Keys
 
 ```typescript
 STORAGE_KEYS = {
@@ -235,7 +235,7 @@ saveToStorage(STORAGE_KEYS.LEADS, updatedLeads)
 
 ---
 
-## 🎨 Lead Statuses
+## ?? Lead Statuses
 
 ```typescript
 STATUSES = [
@@ -244,7 +244,7 @@ STATUSES = [
   'consultation_scheduled',  // Meeting scheduled
   'proposal_sent',           // Quote sent
   'negotiation',             // Discussing terms
-  'won',                     // Deal closed! 🎉
+  'won',                     // Deal closed! ??
   'lost',                    // Deal lost
   'not_interested',          // Prospect not interested
   'closed'                   // Archived
@@ -268,7 +268,7 @@ STATUS_COLORS = {
 
 ---
 
-## 👥 User Roles
+## ?? User Roles
 
 ```typescript
 ROLES = ['admin', 'sales', 'viewer']
@@ -281,7 +281,7 @@ Permissions:
 
 ---
 
-## ⏰ Default Follow-Up Intervals
+## ? Default Follow-Up Intervals
 
 ```typescript
 INTERVALS = {
@@ -295,7 +295,7 @@ INTERVALS = {
 
 ---
 
-## 🔔 Notification Types
+## ?? Notification Types
 
 ```typescript
 NOTIFICATION_TYPES = [
@@ -310,7 +310,7 @@ NOTIFICATION_TYPES = [
 
 ---
 
-## 🧪 Validation Rules
+## ?? Validation Rules
 
 ### Email
 ```typescript
@@ -337,7 +337,7 @@ const { valid, errors } = validateLead({
 
 ---
 
-## 📅 Date Utilities
+## ?? Date Utilities
 
 ```typescript
 import { 
@@ -357,7 +357,7 @@ isSameDay(date1, date2)             // true/false
 
 ---
 
-## 🔒 Permission Checks
+## ?? Permission Checks
 
 ```typescript
 // Check if user is admin
@@ -376,30 +376,30 @@ const isOnLeave = user.onLeaveFrom && user.onLeaveTo &&
 
 ---
 
-## 🎯 Business Rules Checklist
+## ?? Business Rules Checklist
 
 ### Status Change:
-- ✅ Check `canTransitionStatus()`
-- ✅ Update `statusChangedAt`
-- ✅ Log activity
-- ✅ Auto-schedule follow-up if needed
+- ? Check `canTransitionStatus()`
+- ? Update `statusChangedAt`
+- ? Log activity
+- ? Auto-schedule follow-up if needed
 
 ### Follow-Up Scheduling:
-- ✅ Calculate date with `calculateNextFollowUpDate()`
-- ✅ Check `isWorkingDay()`
-- ✅ Create notification
-- ✅ Log activity
+- ? Calculate date with `calculateNextFollowUpDate()`
+- ? Check `isWorkingDay()`
+- ? Create notification
+- ? Log activity
 
 ### Lead Creation:
-- ✅ Validate with `validateLead()`
-- ✅ Generate unique ID
-- ✅ Set timestamps
-- ✅ Log activity
-- ✅ Auto-schedule first follow-up
+- ? Validate with `validateLead()`
+- ? Generate unique ID
+- ? Set timestamps
+- ? Log activity
+- ? Auto-schedule first follow-up
 
 ---
 
-## 🐛 Debugging Tips
+## ?? Debugging Tips
 
 ### Check Storage
 ```javascript
@@ -434,7 +434,7 @@ console.log('Context state:', {
 
 ---
 
-## 🚀 Component Patterns
+## ?? Component Patterns
 
 ### Using Context
 ```typescript
@@ -476,7 +476,7 @@ return (
 
 ---
 
-## 📊 Context API Reference
+## ?? Context API Reference
 
 ```typescript
 interface AppContextType {
@@ -513,7 +513,7 @@ interface AppContextType {
 
 ---
 
-## 🎨 Tailwind Common Classes
+## ?? Tailwind Common Classes
 
 ```css
 /* Buttons */
@@ -538,7 +538,7 @@ interface AppContextType {
 
 ---
 
-## 🔍 Search & Filter Examples
+## ?? Search & Filter Examples
 
 ```typescript
 // Search leads by name
@@ -565,7 +565,7 @@ const overdue = followUps.filter(f =>
 
 ---
 
-## 📝 Type Definitions (Quick Reference)
+## ?? Type Definitions (Quick Reference)
 
 ```typescript
 type LeadStatus = 'new' | 'contacted' | 'consultation_scheduled' | 
@@ -584,7 +584,7 @@ type NotificationType = 'follow_up_due' | 'lead_stale' | 'escalation' |
 
 ---
 
-## ⚙️ Settings Structure
+## ?? Settings Structure
 
 ```typescript
 const settings: Settings = {
@@ -609,7 +609,7 @@ const settings: Settings = {
 
 ---
 
-## 🧮 Common Calculations
+## ?? Common Calculations
 
 ### Days until follow-up
 ```typescript
@@ -639,7 +639,7 @@ const conversionRate = (wonLeads / totalLeads) * 100
 
 ---
 
-## 🎯 Testing Checklist
+## ?? Testing Checklist
 
 Before committing code:
 
@@ -655,7 +655,7 @@ Before committing code:
 
 ---
 
-## 📱 npm Commands
+## ?? npm Commands
 
 ```bash
 npm run dev      # Start dev server (port 3000)
@@ -666,7 +666,7 @@ npm run lint     # Check TypeScript types
 
 ---
 
-## 🆘 Emergency Fixes
+## ?? Emergency Fixes
 
 ### App won't load
 ```javascript
@@ -689,13 +689,13 @@ localStorage.clear()
 - Add console.logs to trace
 
 ### Status won't change
-- Check `statusRules.ts → canTransitionStatus()`
+- Check `statusRules.ts ? canTransitionStatus()`
 - Verify allowed transitions
 - Check permissions
 
 ---
 
-## 🎓 Learning Resources
+## ?? Learning Resources
 
 1. **Start:** [docs/README.md](./README.md)
 2. **Learn:** [docs/CODEBASE_READING_GUIDE.md](./CODEBASE_READING_GUIDE.md)
@@ -706,4 +706,4 @@ localStorage.clear()
 ---
 
 **Last Updated:** October 15, 2026  
-**Keep this handy while coding!** 🚀
+**Keep this handy while coding!** ??

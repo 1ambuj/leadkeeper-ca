@@ -1,0 +1,16 @@
+{
+  "name": "@ca/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./domain": "./domain/index.ts",
+    "./domain/*": "./domain/*.ts",
+    "./types": "./types/index.ts",
+    "./config/*": "./config/*.ts",
+    "./utils/*": "./utils/*.ts"
+  },
+  "scripts": {
+    "lint": "tsc --noEmit -p tsconfig.json"
+  }
+}
