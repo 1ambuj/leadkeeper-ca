@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Upload } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { SERVICE_OPTIONS } from '../data/seedData';
 import {
@@ -25,9 +26,21 @@ interface ImportLeadsModalProps {
 }
 
 const FILTERS: Array<ImportRowStatus | 'all'> = ['all', 'valid', 'warning', 'duplicate', 'error'];
+const ACCEPT = '.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv';
+
+function pickImportFile(fileList: FileList | null | undefined): File | undefined {
+  const file = fileList?.[0];
+  if (!file) return undefined;
+  const name = file.name.toLowerCase();
+  if (!name.endsWith('.xlsx') && !name.endsWith('.csv')) {
+    return undefined;
+  }
+  return file;
+}
 
 export const ImportLeadsModal: React.FC<ImportLeadsModalProps> = ({ onClose }) => {
   const { currentUser, users, leads, settings, simulatedDate, importHistory, commitLeadImport } = useApp();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState('');
   const [fileHash, setFileHash] = useState('');
   const [cells, setCells] = useState<ImportCellRow[]>([]);
@@ -39,6 +52,7 @@ export const ImportLeadsModal: React.FC<ImportLeadsModalProps> = ({ onClose }) =
   const [includeDuplicates, setIncludeDuplicates] = useState(false);
   const [duplicateReason, setDuplicateReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
 
   const sources = settings.leadSources.filter((item) => item.active).map((item) => item.name);
   const history = visibleImportHistory(importHistory, currentUser);
@@ -65,6 +79,7 @@ export const ImportLeadsModal: React.FC<ImportLeadsModalProps> = ({ onClose }) =
     setFileError('');
     setFormError('');
     setMessage('');
+    setDragging(false);
     if (!file) return;
     const sizeError = fileTooLarge(file.size);
     if (sizeError) {
@@ -83,6 +98,32 @@ export const ImportLeadsModal: React.FC<ImportLeadsModalProps> = ({ onClose }) =
     setFileHash(hashImportContent(JSON.stringify(parsed.rows)));
     setCells(parsed.rows);
     setFilter('all');
+  };
+
+  const onDropZoneDragOver = (event: React.DragEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!dragging) setDragging(true);
+  };
+
+  const onDropZoneDragLeave = (event: React.DragEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const next = event.relatedTarget as Node | null;
+    if (next && event.currentTarget.contains(next)) return;
+    setDragging(false);
+  };
+
+  const onDropZoneDrop = (event: React.DragEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setDragging(false);
+    const file = pickImportFile(event.dataTransfer.files);
+    if (!file) {
+      setFileError('Drop an .xlsx or .csv file.');
+      return;
+    }
+    void onFile(file);
   };
 
   const reclassifyFrom = (nextCells: ImportCellRow[]) => setCells(nextCells);
@@ -111,7 +152,11 @@ export const ImportLeadsModal: React.FC<ImportLeadsModalProps> = ({ onClose }) =
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/40 flex items-start justify-center p-4 overflow-y-auto">
+    <div
+      className="fixed inset-0 z-50 bg-slate-950/40 flex items-start justify-center p-4 overflow-y-auto"
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={(event) => event.preventDefault()}
+    >
       <div className="bg-white rounded-xl shadow-xl w-full max-w-5xl my-6 border border-slate-200">
         <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200">
           <div>
@@ -130,16 +175,46 @@ export const ImportLeadsModal: React.FC<ImportLeadsModalProps> = ({ onClose }) =
             >
               Download template
             </Button>
-            <label className="inline-flex items-center px-3 h-8 rounded-md border border-slate-200 text-xs font-medium cursor-pointer hover:bg-slate-50">
-              Upload file
-              <input
-                type="file"
-                accept=".xlsx,.csv"
-                className="hidden"
-                onChange={(event) => onFile(event.target.files?.[0])}
-              />
-            </label>
           </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept={ACCEPT}
+            className="sr-only"
+            onChange={(event) => {
+              void onFile(event.target.files?.[0]);
+              event.target.value = '';
+            }}
+          />
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            onDragEnter={onDropZoneDragOver}
+            onDragOver={onDropZoneDragOver}
+            onDragLeave={onDropZoneDragLeave}
+            onDrop={onDropZoneDrop}
+            className={[
+              'w-full rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors',
+              dragging
+                ? 'border-slate-900 bg-slate-100'
+                : 'border-slate-300 bg-slate-50 hover:border-slate-400 hover:bg-slate-100',
+            ].join(' ')}
+          >
+            <Upload className="mx-auto mb-2 h-7 w-7 text-slate-500" aria-hidden />
+            <p className="text-sm font-semibold text-slate-800">
+              {dragging ? 'Drop file to attach' : 'Drag & drop spreadsheet here'}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              or click to browse · .xlsx / .csv · max 5 MB
+            </p>
+            {fileName ? (
+              <p className="mt-3 inline-flex rounded-md bg-white px-2.5 py-1 text-xs font-medium text-slate-700 border border-slate-200">
+                Selected: {fileName}
+              </p>
+            ) : null}
+          </button>
 
           {fileError && <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-md px-3 py-2">{fileError}</p>}
           {preview?.priorImport && (

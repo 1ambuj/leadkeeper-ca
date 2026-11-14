@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import { AppError } from '../lib/errors';
+import { AppError, FieldsValidationError } from '../lib/errors';
 
 function isProduction(): boolean {
   return process.env.NODE_ENV === 'production';
@@ -13,6 +13,11 @@ export function errorHandler(
   _next: NextFunction
 ): void {
   console.error('[server error]', err);
+
+  if (err instanceof FieldsValidationError) {
+    res.status(err.statusCode).json({ error: err.message, fields: err.fields });
+    return;
+  }
 
   if (err instanceof AppError) {
     res.status(err.statusCode).json({ error: err.message });

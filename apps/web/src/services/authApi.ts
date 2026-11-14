@@ -38,6 +38,7 @@ async function authFetch<T>(path: string, init?: RequestInit): Promise<T> {
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
+      'X-Requested-With': 'ssa-web',
       ...(init?.headers || {}),
     },
   });

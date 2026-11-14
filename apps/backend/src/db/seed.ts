@@ -722,6 +722,8 @@ async function seed(): Promise<void> {
            on_leave_from = EXCLUDED.on_leave_from,
            on_leave_to = EXCLUDED.on_leave_to,
            password_hash = EXCLUDED.password_hash,
+           failed_login_count = 0,
+           locked_until = NULL,
            updated_at = NOW()`,
         [
           SEED_IDS.users[u.key],
@@ -739,6 +741,13 @@ async function seed(): Promise<void> {
         ]
       );
     }
+
+    // Inactive seeded users must not keep live sessions.
+    await client.query(
+      `UPDATE sessions SET revoked_at = NOW()
+       WHERE revoked_at IS NULL
+         AND user_id IN (SELECT id FROM users WHERE active = FALSE)`
+    );
 
     for (const u of USERS) {
       if (!u.backupKey) continue;

@@ -1,4 +1,16 @@
 import { Router } from "express";
+import { asyncHandler } from "../../middleware/asyncHandler";
+import { AppError } from "../../lib/errors";
+import { assertActiveUserId } from "../../lib/activeUser";
+import { resolveLeadEditAccess } from "../../lib/leadEditPermission";
+import {
+  assertNoForbiddenFollowUpPatchFields,
+  completeFollowUpBodySchema,
+  createFollowUpBodySchema,
+  parseStrictBody,
+  patchFollowUpBodySchema,
+  reassignFollowUpBodySchema,
+} from "../../lib/requestSchemas";
 import {
   completeFollowUp,
   createFollowUp,
@@ -6,36 +18,17 @@ import {
   getFollowUps,
   reassignFollowUp,
   updateFollowUp,
-  type CompleteFollowUpInput,
-  type FollowUpOutcome,
-  type NewFollowUp,
 } from "./followUps.service";
 
 export const followUpsRouter = Router();
 
-const requiredFields: (keyof NewFollowUp)[] = [
-  "leadId",
-  "dueDate",
-  "type",
-  "purpose",
-  "assignedToId",
-  "createdById",
-];
+function paramId(value: string | string[]): string {
+  return Array.isArray(value) ? value[0] : value;
+}
 
-const outcomes = new Set<FollowUpOutcome>([
-  "Spoke, interested",
-  "Asked to call later",
-  "No answer",
-  "Wants a proposal",
-  "Not interested",
-  "Not now",
-]);
-
-function missingFields(body: Partial<NewFollowUp>) {
-  return requiredFields.filter((field) => {
-    const value = body[field];
-    return value === undefined || value === null || value === "";
-  });
+function viewerOf(req: { user?: { id: string; role: "admin" | "consultant" } }) {
+  if (!req.user) throw new AppError("Authentication required", 401);
+  return { id: req.user.id, role: req.user.role };
 }
 
 function sendDbError(res: { status: (code: number) => { json: (body: unknown) => void } }, error: unknown) {
@@ -45,7 +38,7 @@ function sendDbError(res: { status: (code: number) => { json: (body: unknown) =>
     return;
   }
   if (code === "23503") {
-    res.status(400).json({ error: "leadId, assignedToId, or createdById is not a real record." });
+    res.status(400).json({ error: "leadId or assignedToId is not a real record." });
     return;
   }
   if (code === "23514" || code === "23502" || code === "22P02") {
@@ -55,94 +48,203 @@ function sendDbError(res: { status: (code: number) => { json: (body: unknown) =>
   res.status(500).json({ error: "Could not save the follow-up." });
 }
 
-followUpsRouter.get("/", async (req, res) => {
-  const followUps = await getFollowUps({
-    leadId: typeof req.query.leadId === "string" ? req.query.leadId : undefined,
-    status: typeof req.query.status === "string" ? req.query.status : undefined,
-    assignedToId: typeof req.query.assignedToId === "string" ? req.query.assignedToId : undefined,
-    dueDate: typeof req.query.dueDate === "string" ? req.query.dueDate : undefined,
-  });
-  res.json(followUps);
-});
-
-followUpsRouter.get("/:id", async (req, res) => {
-  const followUp = await getFollowUpById(req.params.id);
+async function requireEditOnFollowUpLead(
+  followUpId: string,
+  viewer: { id: string; role: "admin" | "consultant" },
+  res: { status: (code: number) => { json: (body: unknown) => void } }
+) {
+  const followUp = await getFollowUpById(followUpId, viewer);
   if (!followUp) {
     res.status(404).json({ error: "Follow-up not found" });
-    return;
+    return null;
   }
-  res.json(followUp);
-});
-
-followUpsRouter.post("/", async (req, res) => {
-  const body = req.body as Partial<NewFollowUp>;
-  const missing = missingFields(body);
-  if (missing.length > 0) {
-    res.status(400).json({ error: `Missing fields: ${missing.join(", ")}` });
-    return;
+  const access = await resolveLeadEditAccess(String(followUp.lead_id), viewer);
+  if (access.status === "not_found") {
+    res.status(404).json({ error: "Follow-up not found" });
+    return null;
   }
-
-  try {
-    const followUp = await createFollowUp(body as NewFollowUp);
-    res.status(201).json(followUp);
-  } catch (error) {
-    sendDbError(res, error);
+  if (access.status === "forbidden") {
+    res.status(403).json({ error: access.error });
+    return null;
   }
-});
+  return followUp;
+}
 
-followUpsRouter.patch("/:id", async (req, res) => {
-  try {
-    const followUp = await updateFollowUp(req.params.id, req.body);
+followUpsRouter.get(
+  "/",
+  asyncHandler(async (req, res) => {
+    const leadId = typeof req.query.leadId === "string" ? req.query.leadId : undefined;
+    const followUps = await getFollowUps(
+      {
+        leadId,
+        status: typeof req.query.status === "string" ? req.query.status : undefined,
+        assignedToId: typeof req.query.assignedToId === "string" ? req.query.assignedToId : undefined,
+        dueDate: typeof req.query.dueDate === "string" ? req.query.dueDate : undefined,
+      },
+      viewerOf(req)
+    );
+    if (followUps === null) {
+      res.status(404).json({ error: "Lead not found" });
+      return;
+    }
+    res.json(followUps);
+  })
+);
+
+followUpsRouter.get(
+  "/:id",
+  asyncHandler(async (req, res) => {
+    const followUp = await getFollowUpById(paramId(req.params.id), viewerOf(req));
     if (!followUp) {
       res.status(404).json({ error: "Follow-up not found" });
       return;
     }
     res.json(followUp);
-  } catch (error) {
-    sendDbError(res, error);
-  }
-});
+  })
+);
 
-followUpsRouter.post("/:id/reassign", async (req, res) => {
-  const newAssigneeId = req.body?.newAssigneeId;
-  if (!newAssigneeId) {
-    res.status(400).json({ error: "Missing fields: newAssigneeId" });
-    return;
-  }
+followUpsRouter.post(
+  "/",
+  asyncHandler(async (req, res) => {
+    if (!req.user) {
+      throw new AppError("Authentication required", 401);
+    }
+    const body = parseStrictBody(
+      createFollowUpBodySchema,
+      req.body,
+      "Invalid follow-up create payload."
+    );
 
-  try {
-    const followUp = await reassignFollowUp(req.params.id, newAssigneeId);
-    if (!followUp) {
-      res.status(404).json({ error: "Follow-up not found" });
+    const access = await resolveLeadEditAccess(body.leadId, viewerOf(req));
+    if (access.status === "not_found") {
+      res.status(404).json({ error: "Lead not found" });
       return;
     }
-    res.json(followUp);
-  } catch (error) {
-    sendDbError(res, error);
-  }
-});
-
-followUpsRouter.post("/:id/complete", async (req, res) => {
-  const body = req.body as Partial<CompleteFollowUpInput>;
-  if (!body.outcome || !outcomes.has(body.outcome)) {
-    res.status(400).json({ error: "Outcome is required." });
-    return;
-  }
-
-  const needsNext = body.outcome === "Spoke, interested" || body.outcome === "Asked to call later";
-  if (needsNext && (!body.nextFollowUpDate || !body.nextFollowUpPurpose)) {
-    res.status(400).json({ error: "Next follow-up date and purpose are required for this outcome." });
-    return;
-  }
-
-  try {
-    const result = await completeFollowUp(req.params.id, body as CompleteFollowUpInput);
-    if (!result) {
-      res.status(404).json({ error: "Follow-up not found" });
+    if (access.status === "forbidden") {
+      res.status(403).json({ error: access.error });
       return;
     }
-    res.json(result);
-  } catch (error) {
-    sendDbError(res, error);
-  }
-});
+
+    await assertActiveUserId(body.assignedToId, "assignedToId");
+
+    try {
+      const followUp = await createFollowUp(body, req.user.id, viewerOf(req));
+      if (!followUp) {
+        res.status(404).json({ error: "Lead not found" });
+        return;
+      }
+      res.status(201).json(followUp);
+    } catch (error) {
+      sendDbError(res, error);
+    }
+  })
+);
+
+followUpsRouter.patch(
+  "/:id",
+  asyncHandler(async (req, res) => {
+    const raw = (req.body ?? {}) as Record<string, unknown>;
+    assertNoForbiddenFollowUpPatchFields(raw);
+    const body = parseStrictBody(
+      patchFollowUpBodySchema,
+      raw,
+      "Invalid follow-up update payload."
+    );
+
+    const viewer = viewerOf(req);
+    const existing = await requireEditOnFollowUpLead(paramId(req.params.id), viewer, res);
+    if (!existing) return;
+
+    try {
+      const followUp = await updateFollowUp(paramId(req.params.id), body, viewer);
+      if (!followUp) {
+        res.status(404).json({ error: "Follow-up not found" });
+        return;
+      }
+      res.json(followUp);
+    } catch (error) {
+      sendDbError(res, error);
+    }
+  })
+);
+
+followUpsRouter.post(
+  "/:id/reassign",
+  asyncHandler(async (req, res) => {
+    const body = parseStrictBody(
+      reassignFollowUpBodySchema,
+      req.body,
+      "Invalid reassign payload."
+    );
+    const viewer = viewerOf(req);
+    const existing = await requireEditOnFollowUpLead(paramId(req.params.id), viewer, res);
+    if (!existing) return;
+
+    await assertActiveUserId(body.newAssigneeId, "newAssigneeId");
+
+    try {
+      const followUp = await reassignFollowUp(
+        paramId(req.params.id),
+        body.newAssigneeId,
+        viewer
+      );
+      if (!followUp) {
+        res.status(404).json({ error: "Follow-up not found" });
+        return;
+      }
+      res.json(followUp);
+    } catch (error) {
+      sendDbError(res, error);
+    }
+  })
+);
+
+followUpsRouter.post(
+  "/:id/complete",
+  asyncHandler(async (req, res) => {
+    if (!req.user) {
+      throw new AppError("Authentication required", 401);
+    }
+    const body = parseStrictBody(
+      completeFollowUpBodySchema,
+      req.body,
+      "Invalid complete payload."
+    );
+
+    const needsNext = body.outcome === "Spoke, interested" || body.outcome === "Asked to call later";
+    if (needsNext && (!body.nextFollowUpDate || !body.nextFollowUpPurpose)) {
+      res.status(400).json({
+        error: "Next follow-up date and purpose are required for this outcome.",
+        fields: {
+          nextFollowUpDate: "Required for this outcome.",
+          nextFollowUpPurpose: "Required for this outcome.",
+        },
+      });
+      return;
+    }
+
+    const viewer = viewerOf(req);
+    const existing = await requireEditOnFollowUpLead(paramId(req.params.id), viewer, res);
+    if (!existing) return;
+
+    if (body.nextFollowUpAssigneeId) {
+      await assertActiveUserId(body.nextFollowUpAssigneeId, "nextFollowUpAssigneeId");
+    }
+
+    try {
+      const result = await completeFollowUp(
+        paramId(req.params.id),
+        body,
+        req.user.id,
+        viewer
+      );
+      if (!result) {
+        res.status(404).json({ error: "Follow-up not found" });
+        return;
+      }
+      res.json(result);
+    } catch (error) {
+      sendDbError(res, error);
+    }
+  })
+);

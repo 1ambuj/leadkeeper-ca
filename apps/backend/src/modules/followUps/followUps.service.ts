@@ -1,4 +1,9 @@
 import { pool } from "../../db/pool";
+import {
+  visibleLeadsCondition,
+  type VisibilityActor,
+} from "../../lib/visibleLeads";
+import { getLeadById } from "../leads/leads.service";
 
 export type FollowUpType =
   | "Call"
@@ -18,26 +23,25 @@ export type FollowUpOutcome =
   | "Not interested"
   | "Not now";
 
-export type NewFollowUp = {
+/** Client-facing create payload — createdById comes from the session. */
+export type CreateFollowUpInput = {
   leadId: string;
   dueDate: string;
   dueTime?: string | null;
   type: FollowUpType;
   purpose: string;
   assignedToId: string;
-  createdById: string;
 };
 
+/** @deprecated Prefer CreateFollowUpInput + actorId. */
+export type NewFollowUp = CreateFollowUpInput & { createdById: string };
+
+/** PATCH-safe follow-up fields only (no status/outcome). */
 export type FollowUpPatch = {
   dueDate?: string;
   dueTime?: string | null;
   type?: FollowUpType;
   purpose?: string;
-  assignedToId?: string;
-  status?: FollowUpStatus;
-  outcome?: FollowUpOutcome | null;
-  outcomeNote?: string | null;
-  snoozeCount?: number;
 };
 
 const followUpColumns: Record<keyof FollowUpPatch, string> = {
@@ -45,11 +49,6 @@ const followUpColumns: Record<keyof FollowUpPatch, string> = {
   dueTime: "due_time",
   type: "type",
   purpose: "purpose",
-  assignedToId: "assigned_to_id",
-  status: "status",
-  outcome: "outcome",
-  outcomeNote: "outcome_note",
-  snoozeCount: "snooze_count",
 };
 
 export type FollowUpFilters = {
@@ -59,7 +58,16 @@ export type FollowUpFilters = {
   dueDate?: string;
 };
 
-export const getFollowUps = async (filters: FollowUpFilters) => {
+export const getFollowUps = async (
+  filters: FollowUpFilters,
+  viewer: VisibilityActor
+) => {
+  // If a specific lead is requested but not visible, callers treat this as 404.
+  if (filters.leadId) {
+    const lead = await getLeadById(filters.leadId, viewer);
+    if (!lead) return null;
+  }
+
   const where: string[] = [];
   const values: unknown[] = [];
 
@@ -69,25 +77,46 @@ export const getFollowUps = async (filters: FollowUpFilters) => {
     where.push(`${column} = $${values.length}`);
   };
 
-  add("lead_id", filters.leadId);
-  add("status", filters.status);
-  add("assigned_to_id", filters.assignedToId);
-  add("due_date", filters.dueDate);
+  add("follow_ups.lead_id", filters.leadId);
+  add("follow_ups.status", filters.status);
+  add("follow_ups.assigned_to_id", filters.assignedToId);
+  add("follow_ups.due_date", filters.dueDate);
 
-  const sql = `SELECT * FROM follow_ups ${
-    where.length ? `WHERE ${where.join(" AND ")}` : ""
-  } ORDER BY due_date ASC, created_at DESC`;
+  const vis = visibleLeadsCondition(viewer, "leads", values.length + 1);
+  values.push(...vis.params);
+  where.push(vis.sql);
+
+  const sql = `SELECT follow_ups.*
+     FROM follow_ups
+     INNER JOIN leads ON leads.id = follow_ups.lead_id
+     WHERE ${where.join(" AND ")}
+     ORDER BY follow_ups.due_date ASC, follow_ups.created_at DESC`;
 
   const result = await pool.query(sql, values);
   return result.rows;
 };
 
-export const getFollowUpById = async (id: string) => {
-  const result = await pool.query("SELECT * FROM follow_ups WHERE id = $1", [id]);
+export const getFollowUpById = async (id: string, viewer: VisibilityActor) => {
+  const vis = visibleLeadsCondition(viewer, "leads", 2);
+  const result = await pool.query(
+    `SELECT follow_ups.*
+     FROM follow_ups
+     INNER JOIN leads ON leads.id = follow_ups.lead_id
+     WHERE follow_ups.id = $1
+       AND ${vis.sql}`,
+    [id, ...vis.params]
+  );
   return result.rows[0] ?? null;
 };
 
-export const createFollowUp = async (followUp: NewFollowUp) => {
+export const createFollowUp = async (
+  followUp: CreateFollowUpInput,
+  createdById: string,
+  viewer: VisibilityActor
+) => {
+  const lead = await getLeadById(followUp.leadId, viewer);
+  if (!lead) return null;
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -103,7 +132,7 @@ export const createFollowUp = async (followUp: NewFollowUp) => {
         followUp.type,
         followUp.purpose,
         followUp.assignedToId,
-        followUp.createdById,
+        createdById,
       ]
     );
     await client.query("UPDATE leads SET last_activity_at = NOW() WHERE id = $1", [followUp.leadId]);
@@ -117,7 +146,14 @@ export const createFollowUp = async (followUp: NewFollowUp) => {
   }
 };
 
-export const updateFollowUp = async (id: string, patch: FollowUpPatch) => {
+export const updateFollowUp = async (
+  id: string,
+  patch: FollowUpPatch,
+  viewer: VisibilityActor
+) => {
+  const existing = await getFollowUpById(id, viewer);
+  if (!existing) return null;
+
   const sets: string[] = [];
   const values: unknown[] = [];
 
@@ -128,7 +164,7 @@ export const updateFollowUp = async (id: string, patch: FollowUpPatch) => {
     }
   }
 
-  if (sets.length === 0) return getFollowUpById(id);
+  if (sets.length === 0) return existing;
 
   values.push(id);
   const result = await pool.query(
@@ -138,7 +174,14 @@ export const updateFollowUp = async (id: string, patch: FollowUpPatch) => {
   return result.rows[0] ?? null;
 };
 
-export const reassignFollowUp = async (id: string, newAssigneeId: string) => {
+export const reassignFollowUp = async (
+  id: string,
+  newAssigneeId: string,
+  viewer: VisibilityActor
+) => {
+  const existing = await getFollowUpById(id, viewer);
+  if (!existing) return null;
+
   const result = await pool.query(
     `UPDATE follow_ups SET assigned_to_id = $1 WHERE id = $2 RETURNING *`,
     [newAssigneeId, id]
@@ -149,14 +192,21 @@ export const reassignFollowUp = async (id: string, newAssigneeId: string) => {
 export type CompleteFollowUpInput = {
   outcome: FollowUpOutcome;
   outcomeNote?: string | null;
-  completedById?: string | null;
   nextFollowUpDate?: string | null;
   nextFollowUpType?: FollowUpType | null;
   nextFollowUpPurpose?: string | null;
   nextFollowUpAssigneeId?: string | null;
 };
 
-export const completeFollowUp = async (id: string, input: CompleteFollowUpInput) => {
+export const completeFollowUp = async (
+  id: string,
+  input: CompleteFollowUpInput,
+  completedById: string,
+  viewer: VisibilityActor
+) => {
+  const visible = await getFollowUpById(id, viewer);
+  if (!visible) return null;
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -176,7 +226,7 @@ export const completeFollowUp = async (id: string, input: CompleteFollowUpInput)
            completed_by_id = $3
        WHERE id = $4
        RETURNING *`,
-      [input.outcome, input.outcomeNote ?? null, input.completedById ?? null, id]
+      [input.outcome, input.outcomeNote ?? null, completedById, id]
     );
 
     let next = null;
@@ -193,7 +243,7 @@ export const completeFollowUp = async (id: string, input: CompleteFollowUpInput)
           input.nextFollowUpType ?? row.type,
           input.nextFollowUpPurpose,
           input.nextFollowUpAssigneeId ?? row.assigned_to_id,
-          input.completedById ?? row.created_by_id,
+          completedById,
         ]
       );
       next = inserted.rows[0];

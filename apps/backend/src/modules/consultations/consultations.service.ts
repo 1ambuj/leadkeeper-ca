@@ -1,9 +1,11 @@
 import { pool } from "../../db/pool";
+import type { VisibilityActor } from "../../lib/visibleLeads";
+import { getLeadById } from "../leads/leads.service";
 
 export type ConsultationMode = "Call" | "Meeting" | "Video";
 
-export type NewConsultation = {
-  conductedById: string;
+/** Client-facing create payload — conductedById comes from the session. */
+export type CreateConsultationInput = {
   dateTime?: string | null;
   mode: ConsultationMode;
   attendees?: string;
@@ -16,9 +18,18 @@ export type NewConsultation = {
   snoozeReason?: string | null;
 };
 
+/** @deprecated Prefer CreateConsultationInput + actor. */
+export type NewConsultation = CreateConsultationInput & { conductedById: string };
+
 const SNOOZE_LIMIT_WITHOUT_REASON = 3;
 
-export const getConsultationsByLeadId = async (leadId: string) => {
+export const getConsultationsByLeadId = async (
+  leadId: string,
+  viewer: VisibilityActor
+) => {
+  const lead = await getLeadById(leadId, viewer);
+  if (!lead) return null;
+
   const result = await pool.query(
     "SELECT * FROM consultations WHERE lead_id = $1 ORDER BY created_at DESC",
     [leadId]
@@ -26,7 +37,15 @@ export const getConsultationsByLeadId = async (leadId: string) => {
   return result.rows;
 };
 
-export const createConsultation = async (leadId: string, input: NewConsultation) => {
+export const createConsultation = async (
+  leadId: string,
+  input: CreateConsultationInput,
+  actor: { id: string; name: string },
+  viewer: VisibilityActor
+) => {
+  const visibleLead = await getLeadById(leadId, viewer);
+  if (!visibleLead) return null;
+
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -38,14 +57,6 @@ export const createConsultation = async (leadId: string, input: NewConsultation)
       return null;
     }
 
-    const userResult = await client.query("SELECT name FROM users WHERE id = $1", [input.conductedById]);
-    const user = userResult.rows[0];
-    if (!user) {
-      await client.query("ROLLBACK");
-      const error = new Error("conductedById is not a real user.");
-      throw Object.assign(error, { statusCode: 400 });
-    }
-
     const consultation = await client.query(
       `INSERT INTO consultations
         (lead_id, conducted_by_id, conducted_by_name, date_time, mode, attendees, requirements_captured, documents_received, notes)
@@ -53,8 +64,8 @@ export const createConsultation = async (leadId: string, input: NewConsultation)
        RETURNING *`,
       [
         leadId,
-        input.conductedById,
-        user.name,
+        actor.id,
+        actor.name,
         input.dateTime ?? null,
         input.mode,
         input.attendees ?? "",
@@ -100,7 +111,7 @@ export const createConsultation = async (leadId: string, input: NewConsultation)
         `INSERT INTO follow_ups
           (lead_id, due_date, type, purpose, assigned_to_id, created_by_id)
          VALUES ($1, $2, $3, $4, $5, $6)`,
-        [leadId, input.nextFollowUpDate, followUpType, input.nextFollowUpPurpose, lead.owner_id, input.conductedById]
+        [leadId, input.nextFollowUpDate, followUpType, input.nextFollowUpPurpose, lead.owner_id, actor.id]
       );
     }
 
