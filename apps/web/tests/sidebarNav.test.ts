@@ -36,13 +36,16 @@ assert.deepEqual(flatTabs('admin'), [
   'today',
   'leads',
   'users',
+  'services',
   'audit',
   'outbox',
 ]);
 assert.equal(
   navGroupsForRole('admin')[2].items.map((i) => i.title).join('|'),
-  'Users|Audit Log|Email Outbox'
+  'Users|Services & Prices|Audit Log|Email Outbox'
 );
+assert.equal(canAccessTab('consultant', 'services'), false);
+assert.equal(canAccessTab('admin', 'services'), true);
 
 // Settings is footer-only, not inside role groups
 assert.ok(!flatTabs('consultant').includes('settings'));

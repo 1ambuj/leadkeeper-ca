@@ -11,11 +11,22 @@ import { leadsRouter } from './src/modules/leads/leads.controller';
 import { followUpsRouter } from './src/modules/followUps/followUps.controller';
 import { consultationsRouter } from './src/modules/consultations/consultations.controller';
 import { authRouter } from './src/modules/auth/auth.controller';
+import { jobsRouter } from './src/modules/jobs/jobs.controller';
+import { notificationsRouter } from './src/modules/notifications/notifications.controller';
+import { settingsRouter } from './src/modules/settings/settings.controller';
+import { notesRouter } from './src/modules/notes/notes.controller';
+import { activityLogsRouter } from './src/modules/activityLogs/activityLogs.controller';
+import { emailOutboxRouter } from './src/modules/emailOutbox/emailOutbox.controller';
+import { importHistoryRouter } from './src/modules/importHistory/importHistory.controller';
+import { servicesRouter } from './src/modules/services/services.controller';
+import { targetsRouter } from './src/modules/targets/targets.controller';
+import { dashboardRouter } from './src/modules/dashboard/dashboard.controller';
 import { asyncHandler } from './src/middleware/asyncHandler';
 import { requireAuth } from './src/middleware/requireAuth';
 import { createCsrfMiddleware } from './src/middleware/csrf';
 import { errorHandler } from './src/middleware/errorHandler';
 import { AppError } from './src/lib/errors';
+import { startReminderScheduler } from './src/jobs/scheduler';
 
 dotenv.config();
 
@@ -58,6 +69,16 @@ const protectedRouters: Record<ProtectedApiMount, Router> = {
   '/api/leads/:leadId/consultations': consultationsRouter,
   '/api/leads': leadsRouter,
   '/api/follow-ups': followUpsRouter,
+  '/api/jobs': jobsRouter,
+  '/api/notifications': notificationsRouter,
+  '/api/settings': settingsRouter,
+  '/api/notes': notesRouter,
+  '/api/activity-logs': activityLogsRouter,
+  '/api/email-outbox': emailOutboxRouter,
+  '/api/import-history': importHistoryRouter,
+  '/api/services': servicesRouter,
+  '/api/targets': targetsRouter,
+  '/api/dashboard': dashboardRouter,
 };
 
 for (const mount of PROTECTED_API_MOUNTS) {
@@ -72,4 +93,5 @@ app.use(errorHandler);
 
 app.listen(env.PORT, () => {
   console.log(`server is running on port ${env.PORT}`);
+  startReminderScheduler();
 });

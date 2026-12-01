@@ -34,7 +34,7 @@ export const AuditLogScreen: React.FC<AuditLogScreenProps> = ({ onSelectLead }) 
         <div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-amber-600" />
-            <span>Firm-Wide Audit Trail (Rule GR-04)</span>
+            <span>Firm-wide audit trail</span>
           </h1>
           <p className="text-xs text-slate-500">
             Immutable log of all lead creations, follow-up outcomes, reassignments, and status transitions

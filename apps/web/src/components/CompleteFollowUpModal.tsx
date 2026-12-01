@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { FollowUp, Lead, FollowUpOutcome, FollowUpType, ClosedReason } from '@shared/types';
 import {
-  X,
   CheckCircle2,
   Calendar,
   AlertTriangle,
@@ -12,10 +11,22 @@ import {
   UserX,
   Archive,
   PhoneForwarded,
-  Sparkles,
 } from 'lucide-react';
 import { canCompleteFollowUp } from '@shared/domain';
 import { NonWorkingDayPrompt } from './NonWorkingDayPrompt';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
+import { cn } from 'cn';
 
 interface CompleteFollowUpModalProps {
   isOpen: boolean;
@@ -24,24 +35,48 @@ interface CompleteFollowUpModalProps {
   lead: Lead | null;
 }
 
+function OutcomeCard({
+  active,
+  onClick,
+  icon,
+  title,
+  hint,
+  activeClass,
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: React.ReactNode;
+  title: string;
+  hint: string;
+  activeClass: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'flex flex-col justify-between rounded-xl border p-3 text-left transition',
+        active
+          ? activeClass
+          : 'border-border bg-background hover:bg-muted/50 text-foreground'
+      )}
+    >
+      <div className="flex items-center gap-1.5 text-xs font-medium">{icon}{title}</div>
+      <span className="mt-1 block text-[10px] text-muted-foreground">{hint}</span>
+    </button>
+  );
+}
+
 export const CompleteFollowUpModal: React.FC<CompleteFollowUpModalProps> = ({
   isOpen,
   onClose,
   followUp,
   lead,
 }) => {
-  const {
-    currentUser,
-    users,
-    simulatedDate,
-    settings,
-    completeFollowUp,
-  } = useApp();
+  const { currentUser, simulatedDate, settings, completeFollowUp } = useApp();
 
   const [outcome, setOutcome] = useState<FollowUpOutcome | null>(null);
   const [outcomeNote, setOutcomeNote] = useState('');
-
-  // Sub-fields for 'Spoke, interested' & 'Asked to call later' & 'Wants a proposal'
   const [nextFollowUpDate, setNextFollowUpDate] = useState(() => {
     const d = new Date(simulatedDate);
     d.setDate(d.getDate() + 3);
@@ -50,22 +85,17 @@ export const CompleteFollowUpModal: React.FC<CompleteFollowUpModalProps> = ({
   const [nextFollowUpType, setNextFollowUpType] = useState<FollowUpType>('Call');
   const [nextFollowUpPurpose, setNextFollowUpPurpose] = useState('');
   const [nextAssigneeId, setNextAssigneeId] = useState(currentUser.id);
-
-  // Sub-fields for 'Not interested' (Close Lead)
   const [closedReason, setClosedReason] = useState<ClosedReason>('Price');
   const [closedNote, setClosedNote] = useState('');
-
-  // Sub-fields for 'Not now' (Archive Lead)
   const [archiveRevisitDate, setArchiveRevisitDate] = useState(() => {
     const d = new Date(simulatedDate);
     d.setDate(d.getDate() + 30);
     return d.toISOString().split('T')[0];
   });
-  const [archiveReason, setArchiveReason] = useState('Client requested to contact after financial year end / next quarter');
-
+  const [archiveReason, setArchiveReason] = useState(
+    'Client requested to contact after financial year end / next quarter'
+  );
   const [errorMsg, setErrorMsg] = useState('');
-
-  if (!isOpen || !followUp || !lead) return null;
 
   const getDateFromDays = (days: number) => {
     const d = new Date(simulatedDate);
@@ -84,20 +114,16 @@ export const CompleteFollowUpModal: React.FC<CompleteFollowUpModalProps> = ({
   const handleSelectOutcome = (selected: FollowUpOutcome) => {
     setOutcome(selected);
     setErrorMsg('');
-
     if (selected === 'Asked to call later') {
-      const d = getDateFromDays(3);
-      setNextFollowUpDate(d);
+      setNextFollowUpDate(getDateFromDays(3));
       setNextFollowUpPurpose('Call back as requested by client');
       setNextFollowUpType('Call');
     } else if (selected === 'Wants a proposal') {
-      const d = getDateFromDays(2);
-      setNextFollowUpDate(d);
+      setNextFollowUpDate(getDateFromDays(2));
       setNextFollowUpPurpose('Prepare & email formal quotation / engagement proposal');
       setNextFollowUpType('Send proposal');
     } else if (selected === 'Spoke, interested') {
-      const d = getDateFromDays(3);
-      setNextFollowUpDate(d);
+      setNextFollowUpDate(getDateFromDays(3));
       setNextFollowUpPurpose('Follow up on required documentation & scope discussion');
       setNextFollowUpType('Call');
     }
@@ -105,6 +131,7 @@ export const CompleteFollowUpModal: React.FC<CompleteFollowUpModalProps> = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!followUp || !lead) return;
     setErrorMsg('');
 
     const validation = canCompleteFollowUp({
@@ -140,421 +167,299 @@ export const CompleteFollowUpModal: React.FC<CompleteFollowUpModalProps> = ({
       archiveReason: archiveReason.trim(),
     });
 
-    if (res.success) {
-      onClose();
-    } else if (res.error) {
-      setErrorMsg(res.error);
-    }
+    if (res.success) onClose();
+    else if (res.error) setErrorMsg(res.error);
   };
 
-  const nextAttemptCount = lead.consecutiveNoAnswers + 1;
+  const nextAttemptCount = lead ? lead.consecutiveNoAnswers + 1 : 1;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-      <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        {/* Header */}
-        <div className="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-5 h-5 text-amber-400" />
-            <div>
-              <h2 className="font-bold text-base leading-tight">Complete Follow-up</h2>
-              <p className="text-[11px] text-slate-400">
-                {lead.companyName} • {lead.contactPerson} ({lead.mobile})
-              </p>
+    <Sheet
+      open={isOpen && !!followUp && !!lead}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <SheetContent side="right" className="w-full gap-0 p-0 sm:max-w-xl" showCloseButton>
+        <SheetHeader className="border-b border-border bg-muted/40 px-5 py-4 text-left">
+          <div className="flex items-start gap-3 pr-8">
+            <div className="mt-0.5 flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <CheckCircle2 className="size-4" />
+            </div>
+            <div className="min-w-0 space-y-1">
+              <SheetTitle>Complete follow-up</SheetTitle>
+              <SheetDescription className="truncate">
+                {lead?.companyName} â€” {lead?.contactPerson}
+              </SheetDescription>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800 transition cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+        </SheetHeader>
 
-        {/* Current Task Summary */}
-        <div className="bg-slate-50 border-b border-slate-200 px-5 py-3 text-xs flex items-center justify-between">
-          <div>
-            <span className="font-semibold text-slate-700">{followUp.type}: </span>
-            <span className="text-slate-600">{followUp.purpose}</span>
-          </div>
-          <span className="text-[11px] text-slate-400">Due: {followUp.dueDate}</span>
-        </div>
-
-        <form onSubmit={handleSave} className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
-          {errorMsg && (
-            <div className="bg-rose-50 border border-rose-300 text-rose-800 text-xs p-3 rounded-lg flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
-              <span>{errorMsg}</span>
+        {followUp && (
+          <div className="flex items-center justify-between border-b border-border bg-muted/20 px-5 py-2.5 text-xs">
+            <div className="min-w-0">
+              <span className="font-medium text-foreground">{followUp.type}: </span>
+              <span className="text-muted-foreground">{followUp.purpose}</span>
             </div>
-          )}
-
-          {/* Outcome Selection Grid */}
-          <div>
-            <label className="block text-xs font-bold text-slate-900 mb-2">
-              Select Outcome * (Designed for 3-tap quick completion)
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {/* 1. Spoke, interested */}
-              <button
-                type="button"
-                onClick={() => handleSelectOutcome('Spoke, interested')}
-                className={`p-3 rounded-lg border text-left transition cursor-pointer flex flex-col justify-between ${
-                  outcome === 'Spoke, interested'
-                    ? 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-400/40 text-emerald-950 font-semibold'
-                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                }`}
-              >
-                <div className="flex items-center gap-1.5 text-xs">
-                  <PhoneCall className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>Spoke, Interested</span>
-                </div>
-                <span className="text-[10px] text-slate-500 mt-1 block">Set next action</span>
-              </button>
-
-              {/* 2. Asked to call later */}
-              <button
-                type="button"
-                onClick={() => handleSelectOutcome('Asked to call later')}
-                className={`p-3 rounded-lg border text-left transition cursor-pointer flex flex-col justify-between ${
-                  outcome === 'Asked to call later'
-                    ? 'bg-amber-50 border-amber-500 ring-2 ring-amber-400/40 text-amber-950 font-semibold'
-                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                }`}
-              >
-                <div className="flex items-center gap-1.5 text-xs">
-                  <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                  <span>Call Later</span>
-                </div>
-                <span className="text-[10px] text-slate-500 mt-1 block">Quick date pick</span>
-              </button>
-
-              {/* 3. No answer */}
-              <button
-                type="button"
-                onClick={() => handleSelectOutcome('No answer')}
-                className={`p-3 rounded-lg border text-left transition cursor-pointer flex flex-col justify-between ${
-                  outcome === 'No answer'
-                    ? 'bg-orange-50 border-orange-500 ring-2 ring-orange-400/40 text-orange-950 font-semibold'
-                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                }`}
-              >
-                <div className="flex items-center gap-1.5 text-xs">
-                  <PhoneForwarded className="w-3.5 h-3.5 text-orange-600 shrink-0" />
-                  <span>No Answer</span>
-                </div>
-                <span className="text-[10px] text-slate-500 mt-1 block">Auto next-day retry</span>
-              </button>
-
-              {/* 4. Wants a proposal */}
-              <button
-                type="button"
-                onClick={() => handleSelectOutcome('Wants a proposal')}
-                className={`p-3 rounded-lg border text-left transition cursor-pointer flex flex-col justify-between ${
-                  outcome === 'Wants a proposal'
-                    ? 'bg-blue-50 border-blue-500 ring-2 ring-blue-400/40 text-blue-950 font-semibold'
-                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                }`}
-              >
-                <div className="flex items-center gap-1.5 text-xs">
-                  <FileText className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                  <span>Wants Proposal</span>
-                </div>
-                <span className="text-[10px] text-slate-500 mt-1 block">Move pipeline stage</span>
-              </button>
-
-              {/* 5. Not interested */}
-              <button
-                type="button"
-                onClick={() => handleSelectOutcome('Not interested')}
-                className={`p-3 rounded-lg border text-left transition cursor-pointer flex flex-col justify-between ${
-                  outcome === 'Not interested'
-                    ? 'bg-rose-50 border-rose-500 ring-2 ring-rose-400/40 text-rose-950 font-semibold'
-                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                }`}
-              >
-                <div className="flex items-center gap-1.5 text-xs">
-                  <UserX className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                  <span>Not Interested</span>
-                </div>
-                <span className="text-[10px] text-slate-500 mt-1 block">Close with reason</span>
-              </button>
-
-              {/* 6. Not now */}
-              <button
-                type="button"
-                onClick={() => handleSelectOutcome('Not now')}
-                className={`p-3 rounded-lg border text-left transition cursor-pointer flex flex-col justify-between ${
-                  outcome === 'Not now'
-                    ? 'bg-purple-50 border-purple-500 ring-2 ring-purple-400/40 text-purple-950 font-semibold'
-                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                }`}
-              >
-                <div className="flex items-center gap-1.5 text-xs">
-                  <Archive className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                  <span>Not Now (Archive)</span>
-                </div>
-                <span className="text-[10px] text-slate-500 mt-1 block">Revisit date</span>
-              </button>
-            </div>
+            <span className="shrink-0 text-[11px] text-muted-foreground">Due {followUp.dueDate}</span>
           </div>
+        )}
 
-          {/* Outcome Note (Mandatory for transparency & audit) */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Outcome Summary &amp; Notes *
-            </label>
-            <textarea
-              required
-              rows={2}
-              placeholder="e.g. Spoke with client. Discussed statutory audit turnover. Needs proposal by Monday."
-              value={outcomeNote}
-              onChange={(e) => setOutcomeNote(e.target.value)}
-              className="w-full text-xs p-2.5 border border-slate-300 rounded-lg focus:ring-1 focus:ring-amber-500 focus:outline-none"
-            />
-          </div>
-
-          {/* DYNAMIC SUB-SECTIONS BASED ON SELECTED OUTCOME */}
-
-          {/* CASE A: No Answer */}
-          {outcome === 'No answer' && (
-            <div className="bg-orange-50 border border-orange-300 rounded-lg p-3 text-xs space-y-2">
-              <div className="font-bold text-orange-950 flex items-center justify-between">
-                <span>Auto-Retry Scheduled for Next Working Day</span>
-                <span className="bg-orange-200 text-orange-900 font-bold px-2 py-0.5 rounded text-[10px]">
-                  Attempt #{nextAttemptCount}
-                </span>
+        <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col">
+          <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+            {errorMsg && (
+              <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+                <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                <span>{errorMsg}</span>
               </div>
-              <p className="text-orange-900 text-[11px]">
-                The system will automatically schedule a retry call tomorrow (or Monday if weekend).
-              </p>
-              {nextAttemptCount >= 3 && (
-                <div className="bg-amber-100 border border-amber-300 rounded p-2 text-amber-900 text-[11px] font-medium flex items-center gap-1.5">
-                  <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
-                  <span>
-                    Warning: 3 consecutive unanswered calls. Suggest sending WhatsApp template or Archiving this lead.
+            )}
+
+            <div className="space-y-2">
+              <Label className="text-xs">Select outcome *</Label>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <OutcomeCard
+                  active={outcome === 'Spoke, interested'}
+                  onClick={() => handleSelectOutcome('Spoke, interested')}
+                  icon={<PhoneCall className="size-3.5 text-emerald-600" />}
+                  title="Spoke, interested"
+                  hint="Set next action"
+                  activeClass="border-emerald-500 bg-emerald-50 ring-2 ring-emerald-400/30 text-emerald-950"
+                />
+                <OutcomeCard
+                  active={outcome === 'Asked to call later'}
+                  onClick={() => handleSelectOutcome('Asked to call later')}
+                  icon={<Clock className="size-3.5 text-amber-600" />}
+                  title="Call later"
+                  hint="Quick date pick"
+                  activeClass="border-amber-500 bg-amber-50 ring-2 ring-amber-400/30 text-amber-950"
+                />
+                <OutcomeCard
+                  active={outcome === 'No answer'}
+                  onClick={() => handleSelectOutcome('No answer')}
+                  icon={<PhoneForwarded className="size-3.5 text-orange-600" />}
+                  title="No answer"
+                  hint="Auto next-day retry"
+                  activeClass="border-orange-500 bg-orange-50 ring-2 ring-orange-400/30 text-orange-950"
+                />
+                <OutcomeCard
+                  active={outcome === 'Wants a proposal'}
+                  onClick={() => handleSelectOutcome('Wants a proposal')}
+                  icon={<FileText className="size-3.5 text-blue-600" />}
+                  title="Wants proposal"
+                  hint="Move pipeline stage"
+                  activeClass="border-blue-500 bg-blue-50 ring-2 ring-blue-400/30 text-blue-950"
+                />
+                <OutcomeCard
+                  active={outcome === 'Not interested'}
+                  onClick={() => handleSelectOutcome('Not interested')}
+                  icon={<UserX className="size-3.5 text-rose-600" />}
+                  title="Not interested"
+                  hint="Close with reason"
+                  activeClass="border-rose-500 bg-rose-50 ring-2 ring-rose-400/30 text-rose-950"
+                />
+                <OutcomeCard
+                  active={outcome === 'Not now'}
+                  onClick={() => handleSelectOutcome('Not now')}
+                  icon={<Archive className="size-3.5 text-violet-600" />}
+                  title="Not now"
+                  hint="Archive + revisit"
+                  activeClass="border-violet-500 bg-violet-50 ring-2 ring-violet-400/30 text-violet-950"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="outcome-note" className="text-xs">Outcome notes *</Label>
+              <Textarea
+                id="outcome-note"
+                required
+                rows={2}
+                placeholder="e.g. Spoke with client. Needs proposal by Monday."
+                value={outcomeNote}
+                onChange={(e) => setOutcomeNote(e.target.value)}
+              />
+            </div>
+
+            {outcome === 'No answer' && (
+              <div className="space-y-2 rounded-xl border border-orange-200 bg-orange-50 p-3 text-xs text-orange-950">
+                <div className="flex items-center justify-between font-semibold">
+                  <span>Auto-retry next working day</span>
+                  <span className="rounded-md bg-orange-200 px-2 py-0.5 text-[10px]">
+                    Attempt #{nextAttemptCount}
                   </span>
                 </div>
-              )}
-            </div>
-          )}
-
-          {/* CASE B: Wants a Proposal */}
-          {outcome === 'Wants a proposal' && (
-            <div className="bg-blue-50 border border-blue-300 rounded-lg p-3 text-xs space-y-2.5">
-              <div className="font-bold text-blue-950 flex items-center gap-1.5">
-                <FileText className="w-4 h-4 text-blue-700" />
-                <span>Move to "Proposal Pending" &amp; Schedule Task</span>
+                {nextAttemptCount >= 3 && (
+                  <div className="flex items-start gap-1.5 rounded-lg border border-amber-300 bg-amber-100 p-2 text-[11px] text-amber-900">
+                    <AlertTriangle className="size-3.5 shrink-0" />
+                    3 unanswered calls ? consider WhatsApp or archive.
+                  </div>
+                )}
               </div>
-              <p className="text-blue-900 text-[11px]">
-                Lead status will automatically update to <strong>Proposal pending</strong>.
-              </p>
-              <div>
-                <label className="block text-[11px] font-semibold text-blue-950 mb-1">
-                  Proposal Due Date:
-                </label>
-                <input
-                  type="date"
-                  value={nextFollowUpDate}
-                  onChange={(e) => setNextFollowUpDate(e.target.value)}
-                  className="w-full text-xs p-2 border border-blue-200 rounded bg-white"
-                />
-              </div>
+            )}
 
-              <NonWorkingDayPrompt
-                selectedDate={nextFollowUpDate}
-                workingDays={settings.workingDays}
-                holidays={settings.holidays}
-                onDateChange={setNextFollowUpDate}
-              />
-            </div>
-          )}
-
-          {/* CASE C: Spoke, interested OR Asked to call later */}
-          {(outcome === 'Spoke, interested' || outcome === 'Asked to call later') && (
-            <div className="bg-amber-50/80 border border-amber-300 rounded-lg p-3 space-y-2.5 text-xs">
-              <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                <Calendar className="w-4 h-4 text-amber-700" />
-                <span>Next Follow-up Scheduling (Rule GR-01)</span>
-              </div>
-
-              {/* Quick Chips */}
-              <div className="flex flex-wrap gap-1">
-                {quickChips.map((chip) => {
-                  const targetD = getDateFromDays(chip.days);
-                  return (
-                    <button
-                      key={chip.label}
-                      type="button"
-                      onClick={() => setNextFollowUpDate(targetD)}
-                      className={`text-xs px-2.5 py-1 rounded font-medium border transition cursor-pointer ${
-                        nextFollowUpDate === targetD
-                          ? 'bg-amber-600 text-white border-amber-600'
-                          : 'bg-white text-slate-700 border-slate-300 hover:bg-amber-100'
-                      }`}
-                    >
-                      {chip.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Follow-up Date *
-                  </label>
-                  <input
+            {outcome === 'Wants a proposal' && (
+              <div className="space-y-2.5 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs">
+                <div className="flex items-center gap-1.5 font-semibold text-blue-950">
+                  <FileText className="size-3.5" />
+                  Move to Proposal pending
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] text-blue-950">Proposal due date</Label>
+                  <Input
                     type="date"
-                    required
                     value={nextFollowUpDate}
                     onChange={(e) => setNextFollowUpDate(e.target.value)}
-                    className="w-full text-xs p-1.5 border border-slate-300 rounded bg-white"
+                    className="bg-background"
                   />
                 </div>
+                <NonWorkingDayPrompt
+                  selectedDate={nextFollowUpDate}
+                  workingDays={settings.workingDays}
+                  holidays={settings.holidays}
+                  onDateChange={setNextFollowUpDate}
+                />
+              </div>
+            )}
 
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Action Type
-                  </label>
-                  <select
-                    value={nextFollowUpType}
-                    onChange={(e) => setNextFollowUpType(e.target.value as FollowUpType)}
-                    className="w-full text-xs p-1.5 border border-slate-300 rounded bg-white"
-                  >
-                    <option value="Call">Call</option>
-                    <option value="WhatsApp">WhatsApp</option>
-                    <option value="Meeting">Meeting</option>
-                    <option value="Send proposal">Send Proposal</option>
-                    <option value="Collect documents">Collect Documents</option>
-                  </select>
+            {(outcome === 'Spoke, interested' || outcome === 'Asked to call later') && (
+              <div className="space-y-2.5 rounded-xl border border-border bg-muted/30 p-3 text-xs">
+                <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                <Calendar className="size-3.5 text-primary" />
+                  Next follow-up (required)
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {quickChips.map((chip) => {
+                    const targetD = getDateFromDays(chip.days);
+                    return (
+                      <Button
+                        key={chip.label}
+                        type="button"
+                        size="sm"
+                        variant={nextFollowUpDate === targetD ? 'default' : 'outline'}
+                        className="h-7 text-xs"
+                        onClick={() => setNextFollowUpDate(targetD)}
+                      >
+                        {chip.label}
+                      </Button>
+                    );
+                  })}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1.5">
+                    <Label className="text-[11px]">Date *</Label>
+                    <Input
+                      type="date"
+                      required
+                      value={nextFollowUpDate}
+                      onChange={(e) => setNextFollowUpDate(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-[11px]">Type</Label>
+                    <select
+                      value={nextFollowUpType}
+                      onChange={(e) => setNextFollowUpType(e.target.value as FollowUpType)}
+                      className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm"
+                    >
+                      <option value="Call">Call</option>
+                      <option value="WhatsApp">WhatsApp</option>
+                      <option value="Meeting">Meeting</option>
+                      <option value="Send proposal">Send Proposal</option>
+                      <option value="Collect documents">Collect Documents</option>
+                    </select>
+                  </div>
+                </div>
+                <NonWorkingDayPrompt
+                  selectedDate={nextFollowUpDate}
+                  workingDays={settings.workingDays}
+                  holidays={settings.holidays}
+                  onDateChange={setNextFollowUpDate}
+                />
+                <div className="space-y-1.5">
+                  <Label className="text-[11px]">Purpose *</Label>
+                  <Input
+                    required
+                    value={nextFollowUpPurpose}
+                    onChange={(e) => setNextFollowUpPurpose(e.target.value)}
+                    placeholder="e.g. Finalize quote terms"
+                  />
                 </div>
               </div>
+            )}
 
-              <NonWorkingDayPrompt
-                selectedDate={nextFollowUpDate}
-                workingDays={settings.workingDays}
-                holidays={settings.holidays}
-                onDateChange={setNextFollowUpDate}
-              />
+            {outcome === 'Not interested' && (
+              <div className="space-y-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs">
+                <div className="flex items-center gap-1.5 font-semibold text-rose-950">
+                  <UserX className="size-3.5" />
+                  Close lead
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] text-rose-950">Reason *</Label>
+                  <select
+                    value={closedReason}
+                    onChange={(e) => setClosedReason(e.target.value as ClosedReason)}
+                    className="h-8 w-full rounded-lg border border-rose-200 bg-background px-2.5 text-sm"
+                  >
+                    {settings.closedReasons
+                      .filter((r) => r.active)
+                      .map((r) => (
+                        <option key={r.id} value={r.name}>
+                          {r.name}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] text-rose-950">Note (optional)</Label>
+                  <Input
+                    value={closedNote}
+                    onChange={(e) => setClosedNote(e.target.value)}
+                    className="bg-background"
+                    placeholder="Optional closing detail"
+                  />
+                </div>
+              </div>
+            )}
 
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                  Next Action Purpose *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Call to finalize quote terms"
-                  value={nextFollowUpPurpose}
-                  onChange={(e) => setNextFollowUpPurpose(e.target.value)}
-                  className="w-full text-xs p-1.5 border border-slate-300 rounded bg-white"
-                />
+            {outcome === 'Not now' && (
+              <div className="space-y-2 rounded-xl border border-violet-200 bg-violet-50 p-3 text-xs">
+                <div className="flex items-center gap-1.5 font-semibold text-violet-950">
+                  <Archive className="size-3.5" />
+                  Archive (BR-10)
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] text-violet-950">Revisit date *</Label>
+                  <Input
+                    type="date"
+                    required
+                    value={archiveRevisitDate}
+                    onChange={(e) => setArchiveRevisitDate(e.target.value)}
+                    className="bg-background"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] text-violet-950">Reason *</Label>
+                  <Input
+                    required
+                    value={archiveReason}
+                    onChange={(e) => setArchiveReason(e.target.value)}
+                    className="bg-background"
+                  />
+                </div>
               </div>
-            </div>
-          )}
-
-          {/* CASE D: Not interested (Close Lead) */}
-          {outcome === 'Not interested' && (
-            <div className="bg-rose-50 border border-rose-300 rounded-lg p-3 space-y-2 text-xs">
-              <div className="font-bold text-rose-950 flex items-center gap-1.5">
-                <UserX className="w-4 h-4 text-rose-700" />
-                <span>Close Lead (Reason Mandatory - Rule GR-07)</span>
-              </div>
-              <p className="text-rose-900 text-[11px]">
-                Closing will cancel pending reminders and mark the lead as Closed.
-              </p>
-              <div>
-                <label className="block text-[11px] font-semibold text-rose-950 mb-1">
-                  Primary Reason *
-                </label>
-                <select
-                  value={closedReason}
-                  onChange={(e) => setClosedReason(e.target.value as ClosedReason)}
-                  className="w-full text-xs p-1.5 border border-rose-200 rounded bg-white"
-                >
-                  {settings.closedReasons
-                    .filter((r) => r.active)
-                    .map((r) => (
-                      <option key={r.id} value={r.name}>
-                        {r.name}
-                      </option>
-                    ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-rose-950 mb-1">
-                  Closing Note Details (Optional)
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Expected ?1,500/mo fee, below firm minimum of ?5,000"
-                  value={closedNote}
-                  onChange={(e) => setClosedNote(e.target.value)}
-                  className="w-full text-xs p-1.5 border border-rose-200 rounded bg-white"
-                />
-              </div>
-            </div>
-          )}
-
-          {/* CASE E: Not now (Archive Lead) */}
-          {outcome === 'Not now' && (
-            <div className="bg-purple-50 border border-purple-300 rounded-lg p-3 space-y-2 text-xs">
-              <div className="font-bold text-purple-950 flex items-center gap-1.5">
-                <Archive className="w-4 h-4 text-purple-700" />
-                <span>Archive Lead (Revisit Date Mandatory - Rule BR-10)</span>
-              </div>
-              <p className="text-purple-900 text-[11px]">
-                On the revisit date, the system automatically returns the lead to the open list with a reminder!
-              </p>
-              <div>
-                <label className="block text-[11px] font-semibold text-purple-950 mb-1">
-                  Revisit Date *
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={archiveRevisitDate}
-                  onChange={(e) => setArchiveRevisitDate(e.target.value)}
-                  className="w-full text-xs p-1.5 border border-purple-200 rounded bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-purple-950 mb-1">
-                  Archive Reason *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Reconnect after board meeting in next quarter"
-                  value={archiveReason}
-                  onChange={(e) => setArchiveReason(e.target.value)}
-                  className="w-full text-xs p-1.5 border border-purple-200 rounded bg-white"
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Action Buttons */}
-          <div className="pt-3 border-t border-slate-200 flex items-center justify-between">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
-            >
-              Cancel
-            </button>
-
-            <button
-              type="submit"
-              disabled={!outcome}
-              className="px-5 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-bold rounded-lg text-xs shadow-md transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1.5"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Complete Follow-up</span>
-            </button>
+            )}
           </div>
-        </form>
-      </div>
-    </div>
+          <SheetFooter className="border-t border-border bg-muted/20 sm:flex-row sm:justify-end">
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!outcome}>
+            <CheckCircle2 className="size-4" />
+              Complete
+            </Button>
+          </SheetFooter>
+        b</form>
+      </SheetContent>
+    </Sheet>
   );
 };

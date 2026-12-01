@@ -8,7 +8,7 @@ export function runFix2Tests() {
   // Verify dedicated SYSTEM_USER
   if (SYSTEM_USER.id !== 'system') throw new Error('SYSTEM_USER id must be "system"');
   if (SYSTEM_USER.role !== 'admin') throw new Error('SYSTEM_USER role must be "admin"');
-  console.log('? Dedicated SYSTEM_USER is verified with id="system"');
+  console.log('✓ Dedicated SYSTEM_USER is verified with id="system"');
 
   // Setup test users where 'u1' is NOT an admin, and 'admin-10', 'admin-20' ARE admins
   const testUsers: User[] = [
@@ -96,7 +96,7 @@ export function runFix2Tests() {
   if (u1AdminNotif) {
     throw new Error('u1 should NOT have received overdue_7d_admin since role is consultant!');
   }
-  console.log('? Did not send admin escalation to hardcoded "u1" because role is consultant');
+  console.log('✓ Did not send admin escalation to hardcoded "u1" because role is consultant');
 
   // Verify that BOTH real admins (admin-10 and admin-20) received the notification
   const admin10Notif = adminNotifs.find((n) => n.userId === 'admin-10');
@@ -104,12 +104,12 @@ export function runFix2Tests() {
   if (!admin10Notif || !admin20Notif) {
     throw new Error('All admins with role==="admin" must receive overdue_7d_admin escalation!');
   }
-  console.log('? Found all admins by role (admin-10 and admin-20) and dispatched partner escalations to all');
+  console.log('✓ Found all admins by role (admin-10 and admin-20) and dispatched partner escalations to all');
 
   // Verify system user does NOT receive partner notifications
   const systemNotif = adminNotifs.find((n) => n.userId === 'system');
   if (systemNotif) throw new Error('SYSTEM_USER should not receive notifications intended for human admins');
-  console.log('? System user was correctly excluded from receiving notifications');
+  console.log('✓ System user was correctly excluded from receiving notifications');
 
   console.log('Fix 2 Tests Passed!\n');
 }

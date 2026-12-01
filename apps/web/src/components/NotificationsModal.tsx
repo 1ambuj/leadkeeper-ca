@@ -201,7 +201,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
         {/* Footer */}
         <div className="bg-slate-50 px-5 py-3 border-t border-slate-200 text-center">
           <p className="text-[11px] text-slate-500">
-            Escalation rules: Daily reminder ? Assignee • {settings.escalationDays.ownerEscalationDays}d overdue ? Lead Owner • {settings.escalationDays.adminEscalationDays}d overdue ? Administrators &amp; Partners
+            Escalation rules: daily reminder to assignee Â· {settings.escalationDays.ownerEscalationDays}d overdue to lead owner Â· {settings.escalationDays.adminEscalationDays}d overdue to administrators and partners
           </p>
         </div>
       </div>

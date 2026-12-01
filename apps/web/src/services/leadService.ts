@@ -1,23 +1,30 @@
-import { AppSettings, FollowUp, Lead, ClosedReason, User } from '@shared/types';
-import { INITIAL_LEADS } from '../data/seedData';
-import { getItemAsync, setItemAsync } from './storageHelper';
-import { toUTCISOString } from '@shared/utils/dateUtils';
+import { AppSettings, ClosedReason, FollowUp, Lead, User } from '@shared/types';
 import { canEditLead, getVisibleLeads } from '@shared/domain';
-
-const LEADS_STORAGE_KEY = 'ssa_leads_v2';
+import { apiFetch } from './apiClient';
 
 export async function getAllLeads(): Promise<Lead[]> {
-  return getItemAsync<Lead[]>(LEADS_STORAGE_KEY, INITIAL_LEADS);
+  return apiFetch<Lead[]>('/api/leads');
 }
 
-/** Caller-facing read. A consultant cannot receive another owner's leads when the setting is off. */
 export async function getLeads(actor: User, settings: AppSettings): Promise<Lead[]> {
   return getVisibleLeads(actor, await getAllLeads(), settings);
 }
 
-export async function getLeadById(id: string, actor?: User, settings?: AppSettings): Promise<Lead | null> {
-  const leads = actor && settings ? await getLeads(actor, settings) : await getAllLeads();
-  return leads.find((l) => l.id === id) || null;
+export async function getLeadById(
+  id: string,
+  actor?: User,
+  settings?: AppSettings
+): Promise<Lead | null> {
+  try {
+    const lead = await apiFetch<Lead>(`/api/leads/${id}`);
+    if (actor && settings) {
+      const visible = getVisibleLeads(actor, [lead], settings);
+      return visible[0] ?? null;
+    }
+    return lead;
+  } catch {
+    return null;
+  }
 }
 
 export async function createLead(
@@ -25,20 +32,25 @@ export async function createLead(
     id?: string;
   }
 ): Promise<Lead> {
-  const leads = await getAllLeads();
-  const nowIso = toUTCISOString();
-
-  const newLead: Lead = {
-    ...leadData,
-    id: leadData.id || crypto.randomUUID(),
-    createdAt: nowIso,
-    lastActivityAt: nowIso,
-    consecutiveNoAnswers: 0,
-  };
-
-  const updated = [newLead, ...leads];
-  await setItemAsync<Lead[]>(LEADS_STORAGE_KEY, updated);
-  return newLead;
+  return apiFetch<Lead>('/api/leads', {
+    method: 'POST',
+    body: JSON.stringify({
+      companyName: leadData.companyName,
+      contactPerson: leadData.contactPerson,
+      mobile: leadData.mobile,
+      email: leadData.email || '',
+      pan: leadData.pan ?? null,
+      city: leadData.city,
+      source: leadData.source,
+      referredBy: leadData.referredBy ?? null,
+      services: leadData.services,
+      priority: leadData.priority,
+      ownerId: leadData.ownerId,
+      estimatedFeePaise: leadData.estimatedFeePaise ?? null,
+      expectedCloseDate: leadData.expectedCloseDate ?? null,
+      statutoryDeadline: leadData.statutoryDeadline ?? null,
+    }),
+  });
 }
 
 export async function updateLead(
@@ -47,86 +59,121 @@ export async function updateLead(
   actor: User,
   followUps: FollowUp[] = []
 ): Promise<Lead> {
-  const leads = await getAllLeads();
-  const index = leads.findIndex((l) => l.id === id);
-  if (index === -1) {
-    throw new Error(`Lead with ID ${id} not found.`);
-  }
+  const current = await getLeadById(id);
+  if (!current) throw new Error(`Lead with ID ${id} not found.`);
+  const permission = canEditLead(actor, current, followUps);
+  if (!permission.allowed) throw new Error(permission.error);
 
-  const permission = canEditLead(actor, leads[index], followUps);
-  if (!permission.allowed) {
-    throw new Error(permission.error);
-  }
-  if (updates.ownerId && updates.ownerId !== leads[index].ownerId && actor.role !== 'admin') {
-    throw new Error('Only an Admin can change the lead owner.');
-  }
+  const {
+    companyName,
+    contactPerson,
+    mobile,
+    email,
+    pan,
+    city,
+    source,
+    referredBy,
+    services,
+    priority,
+    estimatedFeePaise,
+    expectedCloseDate,
+    statutoryDeadline,
+  } = updates;
 
-  const updatedLead: Lead = {
-    ...leads[index],
-    ...updates,
-    lastActivityAt: updates.lastActivityAt || toUTCISOString(),
-  };
-
-  leads[index] = updatedLead;
-  await setItemAsync<Lead[]>(LEADS_STORAGE_KEY, leads);
-  return updatedLead;
+  return apiFetch<Lead>(`/api/leads/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      ...(companyName !== undefined ? { companyName } : {}),
+      ...(contactPerson !== undefined ? { contactPerson } : {}),
+      ...(mobile !== undefined ? { mobile } : {}),
+      ...(email !== undefined ? { email } : {}),
+      ...(pan !== undefined ? { pan } : {}),
+      ...(city !== undefined ? { city } : {}),
+      ...(source !== undefined ? { source } : {}),
+      ...(referredBy !== undefined ? { referredBy } : {}),
+      ...(services !== undefined ? { services } : {}),
+      ...(priority !== undefined ? { priority } : {}),
+      ...(estimatedFeePaise !== undefined ? { estimatedFeePaise } : {}),
+      ...(expectedCloseDate !== undefined ? { expectedCloseDate } : {}),
+      ...(statutoryDeadline !== undefined ? { statutoryDeadline } : {}),
+    }),
+  });
 }
 
 export async function closeLead(
   id: string,
   reason: ClosedReason,
   note: string | undefined,
-  actor: User,
-  followUps: FollowUp[] = []
+  _actor: User,
+  _followUps: FollowUp[] = []
 ): Promise<Lead> {
-  return updateLead(id, {
-    status: 'Closed',
-    closedReason: reason,
-    closedNote: note,
-    lastActivityAt: toUTCISOString(),
-  }, actor, followUps);
+  return apiFetch<Lead>(`/api/leads/${id}/close`, {
+    method: 'POST',
+    body: JSON.stringify({ reason, note: note ?? null }),
+  });
 }
 
 export async function archiveLead(
   id: string,
   revisitDate: string,
   reason: string,
-  actor: User,
-  followUps: FollowUp[] = []
+  _actor: User,
+  _followUps: FollowUp[] = []
 ): Promise<Lead> {
-  const currentLead = await getLeadById(id);
-  return updateLead(id, {
-    status: 'Archived',
-    previousStatus: currentLead?.status,
-    archiveRevisitDate: revisitDate,
-    archiveReason: reason,
-    lastActivityAt: toUTCISOString(),
-  }, actor, followUps);
+  return apiFetch<Lead>(`/api/leads/${id}/archive`, {
+    method: 'POST',
+    body: JSON.stringify({
+      archiveRevisitDate: revisitDate,
+      archiveReason: reason,
+    }),
+  });
 }
 
 export async function reopenLead(
   id: string,
-  restoreStatus: Lead['status'] | undefined,
-  actor: User,
-  followUps: FollowUp[] = []
-): Promise<Lead> {
-  const currentLead = await getLeadById(id);
-  const targetStatus = restoreStatus || currentLead?.previousStatus || 'New';
-  return updateLead(id, {
-    status: targetStatus,
-    previousStatus: undefined,
-    closedReason: undefined,
-    closedNote: undefined,
-    archiveRevisitDate: undefined,
-    archiveReason: undefined,
-    lastActivityAt: toUTCISOString(),
-  }, actor, followUps);
+  _restoreStatus: Lead['status'] | undefined,
+  _actor: User,
+  _followUps: FollowUp[] = [],
+  options?: { reason: string; followUpDate: string; followUpPurpose: string }
+): Promise<{ lead: Lead; followUp?: FollowUp } | Lead> {
+  if (!options) {
+    throw new Error('Reopen requires reason, followUpDate, and followUpPurpose.');
+  }
+  return apiFetch<{ lead: Lead; followUp: FollowUp }>(`/api/leads/${id}/reopen`, {
+    method: 'POST',
+    body: JSON.stringify(options),
+  });
 }
 
+export async function changeLeadOwner(
+  leadId: string,
+  newOwnerId: string,
+  reason: string,
+  movePendingFollowUps = false
+): Promise<{ lead: Lead | null; followUps: FollowUp[] }> {
+  return apiFetch(`/api/leads/${leadId}/owner`, {
+    method: 'POST',
+    body: JSON.stringify({ newOwnerId, reason, movePendingFollowUps }),
+  });
+}
+
+export async function bulkChangeLeadOwner(
+  leadIds: string[],
+  newOwnerId: string,
+  reason: string,
+  movePendingFollowUps = false
+): Promise<{ leads: Lead[]; followUps: FollowUp[] }> {
+  return apiFetch('/api/leads/bulk-owner', {
+    method: 'POST',
+    body: JSON.stringify({ leadIds, newOwnerId, reason, movePendingFollowUps }),
+  });
+}
+
+/** @deprecated Owner changes go through changeLeadOwner / bulkChangeLeadOwner. */
 export async function saveLeads(leads: Lead[]): Promise<Lead[]> {
-  return setItemAsync<Lead[]>(LEADS_STORAGE_KEY, leads);
+  return leads;
 }
 
 export async function resetLeads(): Promise<Lead[]> {
-  return setItemAsync<Lead[]>(LEADS_STORAGE_KEY, INITIAL_LEADS);
+  return getAllLeads();
 }

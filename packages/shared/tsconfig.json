@@ -9,5 +9,6 @@
     "noEmit": true,
     "isolatedModules": true
   },
-  "include": ["domain", "types", "config", "utils"]
+  "include": ["domain", "types", "config", "utils"],
+  "exclude": ["**/*.test.ts"]
 }

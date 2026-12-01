@@ -47,7 +47,7 @@ export function runFix6Tests() {
   if (!isLeadStale(hotStaleLead, simDate1, staleLimits)) {
     throw new Error('Hot lead with 4 days inactivity must be stale (limit is 3)!');
   }
-  console.log('? isLeadStale accurately flagged Hot lead after 4 days of inactivity');
+  console.log('✓ isLeadStale accurately flagged Hot lead after 4 days of inactivity');
 
   // First run: should generate stale_lead notification to owner
   const res1 = evaluateRemindersAndEscalations(
@@ -67,7 +67,7 @@ export function runFix6Tests() {
   if (!res1.staleLeadIdsNotified.includes('lead-hot-stale')) {
     throw new Error('Expected lead-hot-stale in staleLeadIdsNotified list');
   }
-  console.log('? Successfully generated stale_lead notification to owner on first occurrence');
+  console.log('✓ Successfully generated stale_lead notification to owner on first occurrence');
 
   // Second run: Simulate that staleNotificationSentAt was recorded
   const hotStaleLeadRecorded: Lead = {
@@ -91,7 +91,7 @@ export function runFix6Tests() {
   if (duplicateNotif) {
     throw new Error('Duplicate stale notification sent! Must only send once until new activity happens.');
   }
-  console.log('? Successfully suppressed duplicate stale notification on subsequent days');
+  console.log('✓ Successfully suppressed duplicate stale notification on subsequent days');
 
   // Third run: Simulate NEW ACTIVITY happens (e.g. note added or follow-up logged)
   const leadAfterActivity: Lead = {
@@ -116,7 +116,7 @@ export function runFix6Tests() {
   if (!newActivityStaleNotif) {
     throw new Error('Expected new stale notification after new activity became stale again!');
   }
-  console.log('? Correctly triggered new stale notification after a fresh period of inactivity');
+  console.log('✓ Correctly triggered new stale notification after a fresh period of inactivity');
 
   console.log('Fix 6 Tests Passed!\n');
 }

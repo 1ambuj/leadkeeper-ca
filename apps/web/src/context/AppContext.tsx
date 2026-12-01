@@ -53,6 +53,7 @@ import {
   canEditLead,
   getVisibleLeads,
   planOwnerChange,
+  reminderCopy,
   buildImportedRecords,
 } from '@shared/domain';
 import { toUTCISOString } from '@shared/utils/dateUtils';
@@ -75,6 +76,9 @@ interface AddLeadParams {
   followUpPurpose: string;
   followUpAssigneeId?: string;
   duplicateOverrideReason?: string;
+  estimatedFeePaise?: number | null;
+  expectedCloseDate?: string | null;
+  statutoryDeadline?: string | null;
 }
 
 interface CompleteFollowUpParams {
@@ -133,7 +137,9 @@ interface AppContextType {
   findDuplicates: (mobile: string, email?: string, pan?: string, excludeLeadId?: string) => Lead[];
 
   // Actions
-  addLead: (params: AddLeadParams) => { success: boolean; leadId?: string; error?: string };
+  addLead: (
+    params: AddLeadParams
+  ) => Promise<{ success: boolean; leadId?: string; error?: string }>;
   addNote: (leadId: string, content: string) => void;
   completeFollowUp: (params: CompleteFollowUpParams) => Promise<{ success: boolean; error?: string }>;
   scheduleFollowUp: (
@@ -161,6 +167,14 @@ interface AppContextType {
   archiveLead: (leadId: string, revisitDate: string, reason: string) => void;
   reopenLead: (leadId: string, reason: string, followUpDate: string, followUpPurpose: string) => void;
   updateLeadPriority: (leadId: string, priority: Priority) => void;
+  updateLeadPipeline: (
+    leadId: string,
+    updates: {
+      estimatedFeePaise?: number | null;
+      expectedCloseDate?: string | null;
+      statutoryDeadline?: string | null;
+    }
+  ) => Promise<{ success: boolean; error?: string }>;
 
   // Owner change & bulk reassign
   changeLeadOwner: (
@@ -219,7 +233,7 @@ const SIM_TIME_KEY = 'ssa_sim_time_v2';
 
 export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [users, setUsers] = useState<User[]>([]);
-  const [currentUserId, setCurrentUserIdState] = useState<string>('u1');
+  const [currentUserId, setCurrentUserIdState] = useState<string>('');
   const [authStatus, setAuthStatus] = useState<AuthStatus>('loading');
   const [simulatedDate, setSimulatedDateState] = useState<string>(() => {
     return localStorage.getItem(SIM_DATE_KEY) || APP_CONFIG.defaultSimulatedDate;
@@ -238,11 +252,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
   const [importHistory, setImportHistory] = useState<ImportHistoryRecord[]>([]);
 
-  const applySessionUser = useCallback(async (email: string, userList: User[]) => {
-    const match = userList.find((u) => u.email.toLowerCase() === email.toLowerCase());
+  const applySessionUser = useCallback(async (session: { id: string; email: string }, userList: User[]) => {
+    const match =
+      userList.find((u) => u.id === session.id) ||
+      userList.find((u) => u.email.toLowerCase() === session.email.toLowerCase());
     if (!match) {
       throw new Error(
-        `Signed in as ${email}, but no matching local user was found. Check seed data emails.`
+        `Signed in as ${session.email}, but that user is not in /api/users. Run migrate + seed.`
       );
     }
     setCurrentUserIdState(match.id);
@@ -285,7 +301,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         if (cancelled) return;
         const uList = await loadAppData();
         if (cancelled) return;
-        await applySessionUser(session.email, uList);
+        await applySessionUser(session, uList);
         if (!cancelled) setAuthStatus('authenticated');
       } catch {
         if (!cancelled) setAuthStatus('unauthenticated');
@@ -298,17 +314,20 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }, [applySessionUser, loadAppData]);
 
   const currentUser = useMemo(() => {
-    return users.find((u) => u.id === currentUserId) || users[0] || {
-      id: 'u1',
-      name: 'Mr. S. Sharma',
-      shortName: 'Mr. Sharma',
-      email: 'sharma.partner@ssaca.in',
-      mobile: '9811122334',
-      role: 'admin',
-      designation: 'Senior Partner / Admin',
-      active: true,
-      avatarColor: 'bg-slate-800 text-amber-300',
-    };
+    return (
+      users.find((u) => u.id === currentUserId) ||
+      users[0] || {
+        id: currentUserId || 'pending',
+        name: 'Loading…',
+        shortName: '…',
+        email: '',
+        mobile: '',
+        role: 'consultant' as const,
+        designation: '',
+        active: true,
+        avatarColor: 'bg-slate-500 text-white',
+      }
+    );
   }, [users, currentUserId]);
 
   const setCurrentUser = useCallback((u: User) => {
@@ -319,12 +338,31 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const login = useCallback(
     async (email: string, password: string) => {
       const session = await authApi.login(email, password);
-      const uList = users.length > 0 ? users : await loadAppData();
-      await applySessionUser(session.email, uList);
+      const uList = await loadAppData();
+      await applySessionUser(session, uList);
       setAuthStatus('authenticated');
     },
-    [applySessionUser, loadAppData, users]
+    [applySessionUser, loadAppData]
   );
+
+  // Keep the bell in sync with the server reminder job (no Socket.io).
+  useEffect(() => {
+    if (authStatus !== 'authenticated') return;
+    let cancelled = false;
+    const refresh = async () => {
+      try {
+        const list = await notificationService.getNotifications();
+        if (!cancelled) setNotifications(list);
+      } catch {
+        /* offline / 401 — ignore until next tick */
+      }
+    };
+    const timer = window.setInterval(refresh, 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [authStatus]);
 
   const logout = useCallback(async () => {
     try {
@@ -466,7 +504,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         usersForJob,
         settings,
         notifications,
-        nowTime
+        nowTime,
+        typeof window !== 'undefined' ? window.location.origin : ''
       );
 
       let updatedLeads = [...leads];
@@ -602,42 +641,27 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   );
 
   const resetAllData = useCallback(async () => {
-    const [lList, fList, nList, notifList, actList, uList, appSett] = await Promise.all([
-      leadService.resetLeads(),
-      followUpService.resetFollowUps(),
-      noteService.resetNotes(),
-      notificationService.resetNotifications(),
-      activityLogService.resetActivityLogs(),
-      userService.resetUsers(),
-      settingsService.resetSettings(),
-      consultationService.resetConsultations(),
-      importHistoryService.resetImportHistory(),
-      emailService.resetOutbox(),
-    ]);
-
-    setLeads(lList);
-    setFollowUps(fList);
-    setNotes(nList);
-    setNotifications(notifList);
-    setActivityLogs(actList);
-    setUsers(uList);
-    setSettings(appSett);
-    setImportHistory([]);
-    setEmailOutbox([]);
+    // Product data lives in Postgres — reload from API (does not wipe DB).
+    const uList = await loadAppData();
+    if (currentUserId) {
+      const stillThere = uList.find((u) => u.id === currentUserId);
+      if (stillThere) setCurrentUserIdState(stillThere.id);
+      else if (uList[0]) setCurrentUserIdState(uList[0].id);
+    }
     setLastJobSummary('');
     setSimulatedDateState(APP_CONFIG.defaultSimulatedDate);
     setSimulatedTimeState('09:00');
-    setCurrentUserIdState('u1');
     localStorage.removeItem(SIM_DATE_KEY);
     localStorage.removeItem(SIM_TIME_KEY);
-  }, []);
+  }, [loadAppData, currentUserId]);
 
   // -------------------------------------------------------------
   // LEAD CREATION (F02 & GR-01) - Domain validated
   // -------------------------------------------------------------
   const addLead = useCallback(
-    (params: AddLeadParams): { success: boolean; leadId?: string; error?: string } => {
-      // 1. Validate through pure domain rules
+    async (
+      params: AddLeadParams
+    ): Promise<{ success: boolean; leadId?: string; error?: string }> => {
       const validation = canCreateLead({
         companyName: params.companyName,
         contactPerson: params.contactPerson,
@@ -655,15 +679,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         return { success: false, error: validation.error };
       }
 
-      const leadId = crypto.randomUUID();
       const ownerId = params.ownerId || currentUser.id;
       const followUpAssigneeId = params.followUpAssigneeId || ownerId;
-      const followUpId = crypto.randomUUID();
 
-      // Async write to services
-      leadService
-        .createLead({
-          id: leadId,
+      try {
+        const newLead = await leadService.createLead({
           companyName: params.companyName.trim(),
           contactPerson: params.contactPerson.trim() || params.companyName.trim(),
           mobile: validation.cleanMobile,
@@ -677,39 +697,39 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           status: 'New',
           ownerId,
           createdById: currentUser.id,
-        })
-        .then((newLead) => {
-          setLeads((prev) => [newLead, ...prev]);
+          estimatedFeePaise: params.estimatedFeePaise ?? null,
+          expectedCloseDate: params.expectedCloseDate ?? null,
+          statutoryDeadline: params.statutoryDeadline ?? null,
         });
+        setLeads((prev) => [newLead, ...prev]);
 
-      // MANDATORY next follow-up creation
-      followUpService
-        .createFollowUp({
-          id: followUpId,
-          leadId,
+        const newFu = await followUpService.createFollowUp({
+          leadId: newLead.id,
           dueDate: params.followUpDate,
           dueTime: params.followUpTime || settings.reminderTimes?.defaultFollowUpTime || '11:00',
           type: params.followUpType,
           purpose: params.followUpPurpose.trim(),
           assignedToId: followUpAssigneeId,
           createdById: currentUser.id,
-          status: 'Pending',
           snoozeCount: 0,
-        })
-        .then((newFu) => {
-          setFollowUps((prev) => [newFu, ...prev]);
         });
+        setFollowUps((prev) => [newFu, ...prev]);
 
-      // Immutable activity log entry (Rule GR-04)
-      const assigneeName = users.find((u) => u.id === followUpAssigneeId)?.name || 'Assignee';
-      logActivity(
-        leadId,
-        params.companyName.trim(),
-        'Lead Created',
-        `Lead added with ${params.priority} priority. Initial follow-up scheduled for ${params.followUpDate} assigned to ${assigneeName}.`
-      );
+        const assigneeName = users.find((u) => u.id === followUpAssigneeId)?.name || 'Assignee';
+        await logActivity(
+          newLead.id,
+          params.companyName.trim(),
+          'Lead Created',
+          `Lead added with ${params.priority} priority. Initial follow-up scheduled for ${params.followUpDate} assigned to ${assigneeName}.`
+        );
 
-      return { success: true, leadId };
+        return { success: true, leadId: newLead.id };
+      } catch (err: unknown) {
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to create lead',
+        };
+      }
     },
     [currentUser, leads, users, settings.reminderTimes, logActivity]
   );
@@ -783,12 +803,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           };
 
           if (retryInfo.shouldAlertOwner) {
+            const copy = reminderCopy.consecutiveNoAnswer({
+              companyName: lead.companyName,
+              count: nextConsecutiveNoAnswers,
+            });
             const newNotif = await notificationService.createNotification({
               id: crypto.randomUUID(),
               userId: lead.ownerId,
               type: 'stale_lead',
-              title: `${APP_CONFIG.maxConsecutiveNoAnswersBeforeAlert} Consecutive Unanswered Calls`,
-              message: `Lead "${lead.companyName}" had ${nextConsecutiveNoAnswers} consecutive "No answer" calls. Suggest reaching out via WhatsApp or Archiving.`,
+              title: copy.title,
+              message: copy.message,
               leadId: lead.id,
               leadName: lead.companyName,
               severity: 'warning',
@@ -810,42 +834,44 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           };
         }
 
-        // 2. Perform all saves
-        const doneFu = await followUpService.completeFollowUp(
-          params.followUpId,
+        const result = await followUpService.completeFollowUpApi(params.followUpId, {
           outcome,
-          params.outcomeNote,
-          currentUser.id,
-          nextFollowUpData?.id
-        );
-
-        if (nextFollowUpData) {
-          const newFu = await followUpService.createFollowUp(nextFollowUpData);
-          setFollowUps((prev) => [newFu, ...prev.map((f) => (f.id === doneFu.id ? doneFu : f))]);
-        } else if (outcome === 'Not interested' || outcome === 'Not now') {
-          const allFu = await followUpService.cancelPendingFollowUpsForLead(lead.id);
-          setFollowUps(allFu);
-        } else {
-          setFollowUps((prev) => prev.map((f) => (f.id === doneFu.id ? doneFu : f)));
-        }
-
-        // Update lead (store previousStatus if outcome is 'Not now' - Bug 5)
-        const updatedLead = await leadService.updateLead(lead.id, {
-          status: updatedLeadStatus,
-          previousStatus: outcome === 'Not now' ? lead.status : lead.previousStatus,
+          outcomeNote: params.outcomeNote,
+          nextFollowUpDate: nextFollowUpData?.dueDate,
+          nextFollowUpType: nextFollowUpData?.type,
+          nextFollowUpPurpose: nextFollowUpData?.purpose,
+          nextFollowUpAssigneeId: nextFollowUpData?.assignedToId,
+          nextFollowUpDueTime: nextFollowUpData?.dueTime,
+          closedReason: params.closedReason,
+          closedNote: params.closedNote,
+          archiveRevisitDate: params.archiveRevisitDate,
+          archiveReason: params.archiveReason,
           consecutiveNoAnswers: nextConsecutiveNoAnswers,
-          closedReason: outcome === 'Not interested' ? params.closedReason : lead.closedReason,
-          closedNote: outcome === 'Not interested' ? params.closedNote : lead.closedNote,
-          archiveRevisitDate: outcome === 'Not now' ? params.archiveRevisitDate : lead.archiveRevisitDate,
-          archiveReason: outcome === 'Not now' ? params.archiveReason : lead.archiveReason,
-          lastActivityAt: toUTCISOString(),
-        }, currentUser, followUps);
-        setLeads((prev) => prev.map((l) => (l.id === updatedLead.id ? updatedLead : l)));
+        });
 
-        // Save outcome note if provided (Rule GR-03)
+        setLeads((prev) =>
+          prev.map((l) => (l.id === result.lead.id ? result.lead : l))
+        );
+        setFollowUps((prev) => {
+          const withoutDone = prev.map((f) =>
+            f.id === result.completedFollowUp.id ? result.completedFollowUp : f
+          );
+          if (result.nextFollowUp) {
+            return [result.nextFollowUp, ...withoutDone];
+          }
+          if (outcome === 'Not interested' || outcome === 'Not now') {
+            return withoutDone.map((f) =>
+              f.leadId === lead.id && f.status === 'Pending' && f.id !== result.completedFollowUp.id
+                ? { ...f, status: 'Cancelled' as const }
+                : f
+            );
+          }
+          return withoutDone;
+        });
+        updatedLeadStatus = result.lead.status;
+
         if (params.outcomeNote && params.outcomeNote.trim()) {
           const newNote = await noteService.createNote({
-            id: crypto.randomUUID(),
             leadId: lead.id,
             authorId: currentUser.id,
             authorName: currentUser.name,
@@ -863,7 +889,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           updatedLeadStatus
         );
 
-        // BUG 1 FIX: Delete follow-up's notifications ONLY AFTER validation passes and save succeeds!
         await notificationService.removeNotificationsByFollowUpId(params.followUpId);
         setNotifications((prev) => prev.filter((n) => n.followUpId !== params.followUpId));
 
@@ -1004,7 +1029,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         lead.id,
         lead.companyName,
         'Follow-up Reassigned',
-        `Follow-up reassigned from ${oldAssignee} to ${newAssignee}. Lead owner remains ${ownerName} (Rule GR-02).`
+        `Follow-up reassigned from ${oldAssignee} to ${newAssignee}. Lead owner remains ${ownerName}.`
       );
 
       notificationService
@@ -1078,9 +1103,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
       const newStatus = nextStatusAfterConsultation(lead.status);
 
+      if (!nextDate || !nextPurpose) return;
+
       consultationService
         .createConsultation({
-          id: crypto.randomUUID(),
           leadId,
           conductedById: currentUser.id,
           conductedByName: currentUser.name,
@@ -1090,13 +1116,22 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
           requirementsCaptured: requirements,
           documentsReceived: docs,
           notes: consultationNotes,
+          nextFollowUpDate: nextDate,
+          nextFollowUpPurpose: nextPurpose,
+          nextFollowUpType: mode === 'Call' ? 'Call' : 'Meeting',
         })
-        .then(() => {});
+        .then(async () => {
+          const [nextLeads, nextFus] = await Promise.all([
+            leadService.getAllLeads(),
+            followUpService.getFollowUps(),
+          ]);
+          setLeads(nextLeads);
+          setFollowUps(nextFus);
+        });
 
       if (consultationNotes.trim()) {
         noteService
           .createNote({
-            id: crypto.randomUUID(),
             leadId,
             authorId: currentUser.id,
             authorName: currentUser.name,
@@ -1106,20 +1141,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
             setNotes((prev) => [newNote, ...prev]);
           });
       }
-
-      if (nextDate && nextPurpose) {
-        scheduleFollowUp(
-          leadId,
-          nextDate,
-          nextPurpose,
-          mode === 'Call' ? 'Call' : 'Meeting',
-          lead.ownerId
-        );
-      }
-
-      leadService.updateLead(leadId, { status: newStatus, lastActivityAt: toUTCISOString() }, currentUser, followUps).then((updatedL) => {
-        setLeads((prev) => prev.map((l) => (l.id === updatedL.id ? updatedL : l)));
-      });
 
       logActivity(
         leadId,
@@ -1218,25 +1239,20 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       if (!canEditLead(currentUser, lead, followUps).allowed) return;
 
       const targetStatus = lead.previousStatus || 'New';
-      leadService.reopenLead(leadId, targetStatus, currentUser, followUps).then((updatedL) => {
-        setLeads((prev) => prev.map((l) => (l.id === updatedL.id ? updatedL : l)));
-      });
-
-      followUpService
-        .createFollowUp({
-          id: crypto.randomUUID(),
-          leadId,
-          dueDate: followUpDate,
-          dueTime: settings.reminderTimes?.defaultFollowUpTime || '11:00',
-          type: 'Call',
-          purpose: followUpPurpose,
-          assignedToId: lead.ownerId,
-          createdById: currentUser.id,
-          status: 'Pending',
-          snoozeCount: 0,
+      leadService
+        .reopenLead(leadId, targetStatus, currentUser, followUps, {
+          reason,
+          followUpDate,
+          followUpPurpose,
         })
-        .then((newFu) => {
-          setFollowUps((prev) => [newFu, ...prev]);
+        .then((result) => {
+          const updatedL = 'lead' in (result as object) ? (result as { lead: Lead }).lead : (result as Lead);
+          const newFu =
+            result && typeof result === 'object' && 'followUp' in result
+              ? (result as { followUp: FollowUp }).followUp
+              : undefined;
+          setLeads((prev) => prev.map((l) => (l.id === updatedL.id ? updatedL : l)));
+          if (newFu) setFollowUps((prev) => [newFu, ...prev]);
         });
 
       logActivity(
@@ -1273,6 +1289,34 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     [leads, logActivity]
   );
 
+  const updateLeadPipeline = useCallback(
+    async (
+      leadId: string,
+      updates: {
+        estimatedFeePaise?: number | null;
+        expectedCloseDate?: string | null;
+        statutoryDeadline?: string | null;
+      }
+    ): Promise<{ success: boolean; error?: string }> => {
+      const lead = leads.find((l) => l.id === leadId);
+      if (!lead) return { success: false, error: 'Lead not found.' };
+      if (!canEditLead(currentUser, lead, followUps).allowed) {
+        return { success: false, error: 'You cannot edit this lead.' };
+      }
+      try {
+        const updatedL = await leadService.updateLead(leadId, updates, currentUser, followUps);
+        setLeads((prev) => prev.map((l) => (l.id === updatedL.id ? updatedL : l)));
+        return { success: true };
+      } catch (err: unknown) {
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Failed to update lead',
+        };
+      }
+    },
+    [leads, currentUser, followUps]
+  );
+
   // -------------------------------------------------------------
   // CHANGE OWNER & BULK REASSIGN
   // -------------------------------------------------------------
@@ -1296,14 +1340,37 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       });
       if (!planned.ok) return { success: false, error: planned.error };
 
-      await leadService.saveLeads(planned.leads);
-      await followUpService.saveFollowUps(planned.followUps);
-      setLeads(planned.leads);
-      setFollowUps(planned.followUps);
-      for (const entry of planned.audits) {
-        await logActivity(entry.leadId, entry.leadName, entry.action, entry.details, entry.oldValue, entry.newValue);
+      try {
+        const result = await leadService.bulkChangeLeadOwner(
+          leadIds,
+          newOwnerId,
+          reason,
+          movePendingFollowUps
+        );
+        setLeads((prev) =>
+          prev.map((l) => result.leads.find((r) => r.id === l.id) || l)
+        );
+        setFollowUps((prev) => {
+          const byId = new Map(result.followUps.map((f) => [f.id, f]));
+          return prev.map((f) => byId.get(f.id) || f);
+        });
+        for (const entry of planned.audits) {
+          await logActivity(
+            entry.leadId,
+            entry.leadName,
+            entry.action,
+            entry.details,
+            entry.oldValue,
+            entry.newValue
+          );
+        }
+        return { success: true };
+      } catch (err: unknown) {
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'Owner change failed',
+        };
       }
-      return { success: true };
     },
     [currentUser, leads, users, followUps, logActivity]
   );
@@ -1349,18 +1416,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         'bg-amber-600 text-white',
         'bg-rose-600 text-white',
       ];
-      const newUser: User = {
+      const created = await userService.createUser({
         ...planned.draft,
-        id: `u-${Date.now()}`,
+        id: 'temp',
         avatarColor: colors[users.length % colors.length],
-      };
-
-      await userService.createUser(newUser);
-      setUsers((prev) => [...prev, newUser]);
+      });
+      setUsers((prev) => [...prev, created]);
       for (const entry of planned.audits) {
         await logActivity(entry.leadId, entry.leadName, entry.action, entry.details, entry.oldValue, entry.newValue);
       }
-      return newUser;
+      return created;
     },
     [users, currentUser, logActivity]
   );
@@ -1417,10 +1482,17 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         users: planned.users,
         leads: planned.leads,
         followUps: planned.followUps,
+        deactivatedUserId: userId,
+        reassignToUserId,
       });
-      setUsers(planned.users);
-      setLeads(planned.leads);
-      setFollowUps(planned.followUps);
+      const [nextUsers, nextLeads, nextFollowUps] = await Promise.all([
+        userService.getUsers(),
+        leadService.getAllLeads(),
+        followUpService.getFollowUps(),
+      ]);
+      setUsers(nextUsers);
+      setLeads(nextLeads);
+      setFollowUps(nextFollowUps);
       for (const entry of planned.audits) {
         await logActivity(entry.leadId, entry.leadName, entry.action, entry.details, entry.oldValue, entry.newValue);
       }
@@ -1482,6 +1554,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     notificationService.markAllNotificationsAsRead(currentUser.id).then(async () => {
       const allNotifs = await notificationService.getNotifications();
       setNotifications(allNotifs);
+    }).catch(() => {
+      /* keep UI if API fails */
     });
   }, [currentUser]);
 
@@ -1513,10 +1587,44 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       });
       if (built.error) return { success: false, error: built.error };
 
-      const nextLeads = [...built.leads, ...leads];
-      const nextFollowUps = [...built.followUps, ...followUps];
-      await leadService.saveLeads(nextLeads);
-      await followUpService.saveFollowUps(nextFollowUps);
+      const createdLeads: Lead[] = [];
+      const createdFollowUps: FollowUp[] = [];
+      const idMap = new Map<string, string>();
+
+      for (const lead of built.leads) {
+        const created = await leadService.createLead({
+          companyName: lead.companyName,
+          contactPerson: lead.contactPerson,
+          mobile: lead.mobile,
+          email: lead.email,
+          pan: lead.pan,
+          city: lead.city,
+          source: lead.source,
+          referredBy: lead.referredBy,
+          services: lead.services,
+          priority: lead.priority,
+          status: 'New',
+          ownerId: lead.ownerId,
+          createdById: currentUser.id,
+        });
+        idMap.set(lead.id, created.id);
+        createdLeads.push(created);
+      }
+
+      for (const fu of built.followUps) {
+        const newLeadId = idMap.get(fu.leadId) || fu.leadId;
+        const createdFu = await followUpService.createFollowUp({
+          leadId: newLeadId,
+          dueDate: fu.dueDate,
+          dueTime: fu.dueTime,
+          type: fu.type,
+          purpose: fu.purpose,
+          assignedToId: fu.assignedToId,
+          createdById: currentUser.id,
+          snoozeCount: 0,
+        });
+        createdFollowUps.push(createdFu);
+      }
 
       const summary = {
         leadId: 'import-history',
@@ -1524,9 +1632,15 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         userId: currentUser.id,
         userName: currentUser.name,
         action: 'Lead Import',
-        details: `Imported ${built.leads.length}, skipped ${params.skippedCount}, errors ${params.errorCount} from ${params.fileName}`,
+        details: `Imported ${createdLeads.length}, skipped ${params.skippedCount}, errors ${params.errorCount} from ${params.fileName}`,
       };
-      const logs = await activityLogService.createActivityLogsBatch([summary, ...built.logs]);
+      const logs = await activityLogService.createActivityLogsBatch([
+        summary,
+        ...built.logs.map((l) => ({
+          ...l,
+          leadId: idMap.get(l.leadId) || l.leadId,
+        })),
+      ]);
       const history = await importHistoryService.addImportHistory({
         id: crypto.randomUUID(),
         fileName: params.fileName,
@@ -1534,16 +1648,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         userId: currentUser.id,
         userName: currentUser.name,
         importedAt: nowIso,
-        importedCount: built.leads.length,
+        importedCount: createdLeads.length,
         skippedCount: params.skippedCount,
         errorCount: params.errorCount,
       });
 
-      setLeads(nextLeads);
-      setFollowUps(nextFollowUps);
+      setLeads((prev) => [...createdLeads, ...prev]);
+      setFollowUps((prev) => [...createdFollowUps, ...prev]);
       setActivityLogs(logs);
       setImportHistory(history);
-      return { success: true, imported: built.leads.length };
+      return { success: true, imported: createdLeads.length };
     },
     [currentUser, leads, followUps]
   );
@@ -1650,6 +1764,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         archiveLead,
         reopenLead,
         updateLeadPriority,
+        updateLeadPipeline,
 
         changeLeadOwner,
         bulkReassignLeads,

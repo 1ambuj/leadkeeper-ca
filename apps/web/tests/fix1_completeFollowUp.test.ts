@@ -9,7 +9,7 @@ export function runFix1Tests() {
     outcomeNote: 'Spoke with client',
   });
   if (res1.isValid) throw new Error('Expected failure when outcome is missing');
-  console.log('? Validation fails when outcome is missing');
+  console.log('✓ Validation fails when outcome is missing');
 
   // Test 2: 'Spoke, interested' without next follow-up date fails validation
   const res2 = canCompleteFollowUp({
@@ -18,7 +18,7 @@ export function runFix1Tests() {
     nextFollowUpDate: '',
   });
   if (res2.isValid) throw new Error('Expected failure when nextFollowUpDate is missing for interested client');
-  console.log('? Validation fails when interested client has no next follow-up date');
+  console.log('✓ Validation fails when interested client has no next follow-up date');
 
   // Test 3: 'Not interested' without closed reason fails validation
   const res3 = canCompleteFollowUp({
@@ -27,7 +27,7 @@ export function runFix1Tests() {
     closedReason: undefined,
   });
   if (res3.isValid) throw new Error('Expected failure when closedReason is missing for Not interested');
-  console.log('? Validation fails when Not interested has no closed reason');
+  console.log('✓ Validation fails when Not interested has no closed reason');
 
   // Test 4: 'Not now' without archive revisit date fails validation
   const res4 = canCompleteFollowUp({
@@ -36,7 +36,7 @@ export function runFix1Tests() {
     archiveRevisitDate: '',
   });
   if (res4.isValid) throw new Error('Expected failure when archiveRevisitDate is missing');
-  console.log('? Validation fails when archive revisit date is missing');
+  console.log('✓ Validation fails when archive revisit date is missing');
 
   // Test 5: Valid complete follow-up passes validation
   const res5 = canCompleteFollowUp({
@@ -46,7 +46,7 @@ export function runFix1Tests() {
     nextFollowUpPurpose: 'Send final contract for signature',
   });
   if (!res5.isValid) throw new Error(`Expected success, got error: ${res5.error}`);
-  console.log('? Valid completion parameters pass validation');
+  console.log('✓ Valid completion parameters pass validation');
 
   console.log('Fix 1 Tests Passed!\n');
 }

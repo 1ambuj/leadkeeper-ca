@@ -9,6 +9,7 @@ import {
   buildMorningDigests,
   emailsForNotifications,
 } from './digestRules';
+import { reminderCopy } from './reminderCopy';
 
 export interface EscalationEvaluationResult {
   notifications: Notification[];
@@ -204,15 +205,20 @@ export function evaluateRemindersAndEscalations(
       reopenedLeadStatuses[lead.id] = restoredStatus;
 
       const { userId: recipientId, coveringName } = getRecipient(lead.ownerId);
-      const titlePrefix = coveringName ? `[Covering for ${coveringName}] ` : '';
 
       if (!isDuplicateNotification(recipientId, 'revisit_reached', undefined, lead.id)) {
+        const copy = reminderCopy.revisitReached({
+          coveringName,
+          companyName: lead.companyName,
+          archiveRevisitDate: lead.archiveRevisitDate,
+          restoredStatus,
+        });
         newNotifs.push({
           id: crypto.randomUUID(),
           userId: recipientId,
           type: 'revisit_reached',
-          title: `${titlePrefix}Archived Lead Revisit Due`,
-          message: `${coveringName ? `(Covering for ${coveringName}) ` : ''}Lead "${lead.companyName}" reached its revisit date (${lead.archiveRevisitDate}) and has been restored to ${restoredStatus}.`,
+          title: copy.title,
+          message: copy.message,
           leadId: lead.id,
           leadName: lead.companyName,
           createdAt: nowIso,
@@ -238,16 +244,21 @@ export function evaluateRemindersAndEscalations(
       // Only notify if no stale notification was sent since last activity
       if (lastStaleNotifTime < lastActivityTime) {
         const { userId: recipientId, coveringName } = getRecipient(lead.ownerId);
-        const titlePrefix = coveringName ? `[Covering for ${coveringName}] ` : '';
 
         if (!isDuplicateNotification(recipientId, 'stale_lead', undefined, lead.id)) {
           const limitDays = staleLimits[lead.priority] ?? 7;
+          const copy = reminderCopy.staleLead({
+            coveringName,
+            companyName: lead.companyName,
+            priority: lead.priority,
+            limitDays,
+          });
           newNotifs.push({
             id: crypto.randomUUID(),
             userId: recipientId,
             type: 'stale_lead',
-            title: `${titlePrefix}Stale Lead Alert (${lead.priority}): ${limitDays} Days Inactive`,
-            message: `${coveringName ? `(Covering for ${coveringName}) ` : ''}Lead "${lead.companyName}" has had no activity for over ${limitDays} days (${lead.priority} SLA limit). Please contact client or update next steps.`,
+            title: copy.title,
+            message: copy.message,
             leadId: lead.id,
             leadName: lead.companyName,
             createdAt: nowIso,
@@ -288,15 +299,21 @@ export function evaluateRemindersAndEscalations(
     // Due today check
     if (isDueToday && workingDaysOverdue === 0) {
       const { userId: recipientId, coveringName } = getRecipient(fu.assignedToId);
-      const titlePrefix = coveringName ? `[Covering for ${coveringName}] ` : '';
 
       if (!isDuplicateNotification(recipientId, 'due_today', fu.id, lead.id)) {
+        const copy = reminderCopy.dueToday({
+          coveringName,
+          companyName: lead.companyName,
+          type: fu.type,
+          dueTime: fu.dueTime || defaultFollowUpTime,
+          purpose: fu.purpose,
+        });
         newNotifs.push({
           id: crypto.randomUUID(),
           userId: recipientId,
           type: 'due_today',
-          title: `${titlePrefix}Follow-up Due Today`,
-          message: `${coveringName ? `(Covering for ${coveringName}) ` : ''}${fu.type} for "${lead.companyName}" due today at ${fu.dueTime || defaultFollowUpTime}. Purpose: ${fu.purpose}`,
+          title: copy.title,
+          message: copy.message,
           leadId: lead.id,
           leadName: lead.companyName,
           followUpId: fu.id,
@@ -312,15 +329,20 @@ export function evaluateRemindersAndEscalations(
       // (a) Assignee reminder every day it is overdue
       if (shouldRemindAssignee) {
         const { userId: recipientId, coveringName } = getRecipient(fu.assignedToId);
-        const titlePrefix = coveringName ? `[Covering for ${coveringName}] ` : '';
 
         if (!isDuplicateNotification(recipientId, 'overdue_1d', fu.id, lead.id)) {
+          const copy = reminderCopy.overdueAssignee({
+            coveringName,
+            companyName: lead.companyName,
+            dueDate: fu.dueDate,
+            workingDaysOverdue,
+          });
           newNotifs.push({
             id: crypto.randomUUID(),
             userId: recipientId,
             type: 'overdue_1d',
-            title: `${titlePrefix}Follow-up Overdue: ${workingDaysOverdue} Working Day(s)`,
-            message: `${coveringName ? `(Covering for ${coveringName}) ` : ''}Your scheduled follow-up with "${lead.companyName}" was due on ${fu.dueDate} (${workingDaysOverdue} working days overdue). Please take action immediately.`,
+            title: copy.title,
+            message: copy.message,
             leadId: lead.id,
             leadName: lead.companyName,
             followUpId: fu.id,
@@ -334,16 +356,21 @@ export function evaluateRemindersAndEscalations(
       // (b) Owner is added at 3 days (or configured ownerEscalationDays)
       if (shouldEscalateToOwner) {
         const { userId: recipientId, coveringName } = getRecipient(lead.ownerId);
-        const titlePrefix = coveringName ? `[Covering for ${coveringName}] ` : '';
 
         if (!isDuplicateNotification(recipientId, 'overdue_3d_owner', fu.id, lead.id)) {
           const assigneeName = users.find((u) => u.id === fu.assignedToId)?.name || 'Assignee';
+          const copy = reminderCopy.overdueOwner({
+            coveringName,
+            companyName: lead.companyName,
+            workingDaysOverdue,
+            assigneeName,
+          });
           newNotifs.push({
             id: crypto.randomUUID(),
             userId: recipientId,
             type: 'overdue_3d_owner',
-            title: `${titlePrefix}Lead Owner Escalation: ${workingDaysOverdue} Working Days Overdue`,
-            message: `${coveringName ? `(Covering for ${coveringName}) ` : ''}Follow-up for your lead "${lead.companyName}" is ${workingDaysOverdue} working days overdue! (Assigned to: ${assigneeName}).`,
+            title: copy.title,
+            message: copy.message,
             leadId: lead.id,
             leadName: lead.companyName,
             followUpId: fu.id,
@@ -361,15 +388,21 @@ export function evaluateRemindersAndEscalations(
 
         fallbackAdmins.forEach((admin) => {
           const { userId: recipientId, coveringName } = getRecipient(admin.id);
-          const titlePrefix = coveringName ? `[Covering for ${coveringName}] ` : '';
 
           if (!isDuplicateNotification(recipientId, 'overdue_7d_admin', fu.id, lead.id)) {
+            const copy = reminderCopy.overduePartner({
+              coveringName,
+              companyName: lead.companyName,
+              workingDaysOverdue,
+              ownerName,
+              assigneeName,
+            });
             newNotifs.push({
               id: crypto.randomUUID(),
               userId: recipientId,
               type: 'overdue_7d_admin',
-              title: `${titlePrefix}PARTNER / ADMIN ESCALATION: ${workingDaysOverdue} Working Days Overdue!`,
-              message: `${coveringName ? `(Covering for ${coveringName}) ` : ''}CRITICAL: Lead "${lead.companyName}" has had no follow-up for ${workingDaysOverdue} working days! Owner: ${ownerName}, Assignee: ${assigneeName}. Partner intervention required.`,
+              title: copy.title,
+              message: copy.message,
               leadId: lead.id,
               leadName: lead.companyName,
               followUpId: fu.id,
@@ -388,15 +421,18 @@ export function evaluateRemindersAndEscalations(
     if (checkNoNextStep(lead, followUps)) {
       noNextStepLeadIds.push(lead.id);
       const { userId: recipientId, coveringName } = getRecipient(lead.ownerId);
-      const titlePrefix = coveringName ? `[Covering for ${coveringName}] ` : '';
 
       if (!isDuplicateNotification(recipientId, 'no_next_step', undefined, lead.id)) {
+        const copy = reminderCopy.noNextStep({
+          coveringName,
+          companyName: lead.companyName,
+        });
         newNotifs.push({
           id: crypto.randomUUID(),
           userId: recipientId,
           type: 'no_next_step',
-          title: `${titlePrefix}CRITICAL SAFETY NET: No Next Step Scheduled!`,
-          message: `${coveringName ? `(Covering for ${coveringName}) ` : ''}Lead "${lead.companyName}" is open but has NO pending follow-up. Rule GR-01 requires every open lead to have an active next step.`,
+          title: copy.title,
+          message: copy.message,
           leadId: lead.id,
           leadName: lead.companyName,
           createdAt: nowIso,
@@ -425,7 +461,9 @@ export function runReminderJob(
   users: User[],
   settingsInput?: Partial<AppSettings> | typeof APP_CONFIG,
   existingNotifications: Notification[] = [],
-  currentTimeStr = '18:00'
+  currentTimeStr = '18:00',
+  /** Browser origin for deep links in emails (e.g. http://localhost:3000). */
+  appBaseUrl = ''
 ): EscalationEvaluationResult {
   const settings: AppSettings = {
     ...DEFAULT_APP_SETTINGS,
@@ -471,6 +509,11 @@ export function runReminderJob(
   return {
     ...base,
     notifications,
-    emails: emailsForNotifications(notifications, users),
+    emails: emailsForNotifications(notifications, users, {
+      appBaseUrl,
+      leads,
+      followUps,
+      firmName: 'SSA Pre-Sales Tracker',
+    }),
   };
 }

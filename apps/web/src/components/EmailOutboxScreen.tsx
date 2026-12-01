@@ -85,7 +85,7 @@ export const EmailOutboxScreen: React.FC = () => {
               <p><span className="font-semibold">To:</span> {selected.to}</p>
               <p><span className="font-semibold">Subject:</span> {selected.subject}</p>
               <p><span className="font-semibold">Status:</span> {selected.status}</p>
-              <p><span className="font-semibold">Linked record:</span> {selected.relatedType} · {selected.relatedId}</p>
+              <p><span className="font-semibold">Linked record:</span> {selected.relatedType} Â· {selected.relatedId}</p>
               <pre className="whitespace-pre-wrap rounded-md bg-slate-50 p-2">{selected.body}</pre>
             </div>
           ) : (

@@ -10,7 +10,7 @@
     "start": "node dist/index.js",
     "migrate": "tsx src/db/migrate.ts",
     "seed": "tsx src/db/seed.ts",
-    "test": "tsx --test src/db/db.test.ts src/middleware/requireAuth.test.ts src/middleware/csrf.test.ts src/config/env.test.ts src/lib/sessionToken.test.ts src/modules/auth/auth.db.test.ts src/lib/visibleLeads.test.ts src/lib/visibleLeads.db.test.ts src/lib/leadEditPermission.test.ts src/lib/leadEdit.db.test.ts src/lib/activeUser.test.ts src/lib/activeUser.db.test.ts",
+    "test": "tsx --test src/db/db.test.ts src/middleware/requireAuth.test.ts src/middleware/csrf.test.ts src/config/env.test.ts src/lib/sessionToken.test.ts src/modules/auth/auth.db.test.ts src/lib/visibleLeads.test.ts src/lib/visibleLeads.db.test.ts src/lib/leadEditPermission.test.ts src/lib/leadEdit.db.test.ts src/lib/activeUser.test.ts src/lib/activeUser.db.test.ts src/lib/pricing.db.test.ts src/lib/leadPipelineFields.test.ts src/jobs/mappers.test.ts src/modules/email/emailProvider.test.ts src/modules/services/services.test.ts src/modules/services/services.db.test.ts src/modules/targets/targets.test.ts src/modules/targets/targets.db.test.ts src/modules/dashboard/dashboard.test.ts src/modules/dashboard/dashboard.db.test.ts ../../packages/shared/domain/pricingRules.test.ts ../../packages/shared/domain/dashboardMetrics.test.ts",
     "lint": "tsc --noEmit -p tsconfig.json"
   },
   "keywords": [],
@@ -24,6 +24,7 @@
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.4",
     "helmet": "^8.1.0",
+    "nodemailer": "^10.6.1",
     "pg": "^8.23.1",
     "zod": "^3.25.76"
   },
@@ -33,6 +34,7 @@
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.5",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "esbuild": "^0.28.2",
     "tsx": "^4.23.15",

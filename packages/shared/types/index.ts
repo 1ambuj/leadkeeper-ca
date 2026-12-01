@@ -130,6 +130,279 @@ export interface Lead {
   previousStatus?: LeadStatus;
   staleNotificationSentAt?: string;
   consecutiveNoAnswers: number;
+  /** Optional pipeline fee estimate in paise. */
+  estimatedFeePaise?: number | null;
+  expectedCloseDate?: string | null;
+  statutoryDeadline?: string | null;
+}
+
+/** Tenant / practice entity. */
+export interface Firm {
+  id: string;
+  name: string;
+  shortName: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export type ServiceFamily =
+  | 'Recurring'
+  | 'Annual'
+  | 'One-time'
+  | 'Notice'
+  | 'Advisory';
+
+export type ServiceBillingType = 'One-time' | 'Monthly' | 'Yearly';
+
+export interface Service {
+  id: string;
+  firmId: string;
+  name: string;
+  family: ServiceFamily;
+  billingType: ServiceBillingType;
+  unit: string;
+  gstRatePercent: number;
+  requiresAcceptanceCheck: boolean;
+  active: boolean;
+  createdAt: string;
+}
+
+/** Append-only price book row (money in paise). */
+export interface ServicePrice {
+  id: string;
+  firmId: string;
+  serviceId: string;
+  standardPaise: number;
+  minimumPaise: number;
+  effectiveFrom: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export type ProposalStatus =
+  | 'Draft'
+  | 'Pending approval'
+  | 'Sent'
+  | 'Negotiating'
+  | 'Accepted'
+  | 'Rejected'
+  | 'Expired'
+  | 'Superseded';
+
+export type ProposalVersionStatus = ProposalStatus;
+
+export interface Proposal {
+  id: string;
+  firmId: string;
+  leadId: string;
+  currentVersionNo: number;
+  status: ProposalStatus;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface ProposalVersion {
+  id: string;
+  proposalId: string;
+  versionNo: number;
+  status: ProposalVersionStatus;
+  validityDate?: string;
+  subtotalPaise: number;
+  gstPaise: number;
+  totalPaise: number;
+  notes?: string;
+  exclusions?: string;
+  assumptions?: string;
+  sentAt?: string;
+  sentVia?: string;
+  acceptedAt?: string;
+  snapshot?: Record<string, unknown>;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface ProposalItem {
+  id: string;
+  versionId: string;
+  serviceId: string;
+  description: string;
+  quantity: number;
+  unitStandardPaise: number;
+  unitMinimumPaise: number;
+  unitQuotedPaise: number;
+  gstRatePercent: number;
+  lineSubtotalPaise: number;
+  lineGstPaise: number;
+  belowMinimumReasonCode?: string;
+  belowMinimumComment?: string;
+}
+
+export type PriceApprovalDecision = 'Pending' | 'Approved' | 'Rejected';
+
+export interface PriceApproval {
+  id: string;
+  versionId: string;
+  requestedBy: string;
+  approverId?: string;
+  reason: string;
+  decision: PriceApprovalDecision;
+  decisionComment?: string;
+  requestedAt: string;
+  decidedAt?: string;
+}
+
+export interface ProposalEvent {
+  id: string;
+  versionId: string;
+  event: string;
+  actorId?: string;
+  details?: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface LeadStageHistory {
+  id: string;
+  leadId: string;
+  fromStatus?: string;
+  toStatus: string;
+  changedBy?: string;
+  changedAt: string;
+  backfilled?: boolean;
+}
+
+export type TargetScope = 'firm' | 'consultant';
+
+/** Monthly pipeline targets (money in paise). month = first day of month YYYY-MM-DD. */
+export interface Target {
+  id: string;
+  firmId: string;
+  scope: TargetScope;
+  userId?: string;
+  month: string;
+  targetNewLeads: number;
+  targetWonCount: number;
+  targetWonValuePaise: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type AttentionSeverity = 'critical' | 'high' | 'warning';
+
+export interface DashboardAttentionItem {
+  leadId: string;
+  companyName: string;
+  severity: AttentionSeverity;
+  reason: string;
+  rule:
+    | 'statutory_deadline'
+    | 'follow_up_overdue'
+    | 'no_next_step'
+    | 'first_response_breach'
+    | 'stale';
+  deadline?: string;
+  estimatedFeePaise?: number | null;
+}
+
+export interface DashboardFunnelStage {
+  stage: LeadStatus;
+  reached: number;
+  conversionFromPreviousPct: number | null;
+  avgDaysInStage: number | null;
+}
+
+export interface DashboardWeeklyBucket {
+  weekStart: string;
+  weekEnd: string;
+  labelStart: string;
+  labelEnd: string;
+  forecastPaise: number;
+  wonCount: number;
+  wonValuePaise: number;
+}
+
+export interface DashboardDisciplineRow {
+  userId: string;
+  name: string;
+  role: UserRole;
+  openLeads: number;
+  followUpsDueInPeriod: number;
+  onTimePct: number | null;
+  overdueNow: number;
+  noNextStep: number;
+  onLeave: boolean;
+}
+
+export interface DashboardSourceRow {
+  source: string;
+  leads: number;
+  converted: number;
+  conversionPct: number | null;
+  wonValuePaise: number;
+}
+
+export interface DashboardReferrerRow {
+  referredBy: string;
+  leads: number;
+  converted: number;
+  conversionPct: number | null;
+  wonValuePaise: number;
+}
+
+export interface DashboardLostReasonRow {
+  reason: string;
+  count: number;
+  valuePaise: number;
+}
+
+/** GET /api/dashboard response — see docs/DASHBOARD_METRICS.md. */
+export interface DashboardResponse {
+  period: { from: string; to: string; asOf: string; days: number; elapsedDays: number };
+  scope: { firmWide: boolean; consultantId: string | null };
+  newLeads: {
+    count: number;
+    target: number | null;
+    pace: number | null;
+  };
+  won: {
+    count: number;
+    valuePaise: number;
+    targetCount: number | null;
+    targetValuePaise: number | null;
+    missingFeeCount: number;
+  };
+  forecast: {
+    weightedPaise: number;
+    unscheduledPaise: number;
+  };
+  pipelineCoverage: number | null;
+  onTimeFollowUps: {
+    rate: number | null;
+    numerator: number;
+    denominator: number;
+  };
+  firstResponse: {
+    medianHours: number | null;
+    limitHours: number;
+    breaches: number;
+    responded: number;
+    unansweredPastLimit: number;
+  };
+  needsAttention: {
+    items: DashboardAttentionItem[];
+    counts: { critical: number; high: number; warning: number };
+    total: number;
+  };
+  weekly: DashboardWeeklyBucket[];
+  funnel: DashboardFunnelStage[];
+  discipline: DashboardDisciplineRow[];
+  sources: DashboardSourceRow[];
+  referrers: DashboardReferrerRow[];
+  lostReasons: DashboardLostReasonRow[];
+  dataQuality: {
+    openNoFee: number;
+    openNoExpectedClose: number;
+    flags: string[];
+  };
 }
 
 export type NotificationType =
@@ -169,16 +442,6 @@ export interface ActivityLog {
   timestamp: string;
   oldValue?: string;
   newValue?: string;
-}
-
-export interface DashboardStats {
-  overdueCount: number;
-  dueTodayCount: number;
-  noNextStepCount: number;
-  staleCount: number;
-  openLeadsCount: number;
-  convertedCount: number;
-  completionRate: number;
 }
 
 export interface Holiday {
@@ -229,6 +492,8 @@ export interface AppSettings {
   visibility: {
     consultantsCanViewOtherLeads: boolean;
   };
+  /** Hours allowed before first follow-up / response is considered late. */
+  firstResponseLimitHours: number;
 }
 
 export type EmailStatus = 'Queued' | 'Sent' | 'Failed';

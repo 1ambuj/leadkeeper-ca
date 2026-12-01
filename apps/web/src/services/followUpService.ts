@@ -1,31 +1,27 @@
 import { FollowUp, FollowUpOutcome, Lead, User } from '@shared/types';
 import { canEditLead } from '@shared/domain';
-import { INITIAL_FOLLOW_UPS } from '../data/seedData';
-import { getItemAsync, setItemAsync } from './storageHelper';
+import { apiFetch } from './apiClient';
 import { removeNotificationsByFollowUpId } from './notificationService';
-import { toUTCISOString } from '@shared/utils/dateUtils';
-
-const FOLLOW_UPS_STORAGE_KEY = 'ssa_follow_ups_v2';
 
 export async function getFollowUps(): Promise<FollowUp[]> {
-  return getItemAsync<FollowUp[]>(FOLLOW_UPS_STORAGE_KEY, INITIAL_FOLLOW_UPS);
+  return apiFetch<FollowUp[]>('/api/follow-ups');
 }
 
 export async function getFollowUpById(id: string): Promise<FollowUp | null> {
-  const list = await getFollowUps();
-  return list.find((f) => f.id === id) || null;
+  try {
+    return await apiFetch<FollowUp>(`/api/follow-ups/${id}`);
+  } catch {
+    return null;
+  }
 }
 
 export async function getFollowUpsByLeadId(leadId: string): Promise<FollowUp[]> {
-  const list = await getFollowUps();
-  return list
-    .filter((f) => f.leadId === leadId)
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  return apiFetch<FollowUp[]>(`/api/follow-ups?leadId=${encodeURIComponent(leadId)}`);
 }
 
 export async function getPendingFollowUpByLeadId(leadId: string): Promise<FollowUp | null> {
-  const list = await getFollowUps();
-  return list.find((f) => f.leadId === leadId && f.status === 'Pending') || null;
+  const list = await getFollowUpsByLeadId(leadId);
+  return list.find((f) => f.status === 'Pending') || null;
 }
 
 export async function createFollowUp(
@@ -34,74 +30,84 @@ export async function createFollowUp(
     status?: FollowUp['status'];
   }
 ): Promise<FollowUp> {
-  const list = await getFollowUps();
-  const nowIso = toUTCISOString();
-
-  const newFollowUp: FollowUp = {
-    ...data,
-    id: data.id || crypto.randomUUID(),
-    createdAt: nowIso,
-    status: data.status || 'Pending',
-    snoozeCount: data.snoozeCount || 0,
-  };
-
-  const updated = [newFollowUp, ...list];
-  await setItemAsync<FollowUp[]>(FOLLOW_UPS_STORAGE_KEY, updated);
-  return newFollowUp;
+  return apiFetch<FollowUp>('/api/follow-ups', {
+    method: 'POST',
+    body: JSON.stringify({
+      leadId: data.leadId,
+      dueDate: data.dueDate,
+      dueTime: data.dueTime ?? null,
+      type: data.type,
+      purpose: data.purpose,
+      assignedToId: data.assignedToId,
+    }),
+  });
 }
 
 export async function updateFollowUp(
   id: string,
   updates: Partial<FollowUp>
 ): Promise<FollowUp> {
-  const list = await getFollowUps();
-  const index = list.findIndex((f) => f.id === id);
-  if (index === -1) {
-    throw new Error(`Follow-up with ID ${id} not found.`);
-  }
-
-  const updated: FollowUp = {
-    ...list[index],
-    ...updates,
-  };
-
-  list[index] = updated;
-  await setItemAsync<FollowUp[]>(FOLLOW_UPS_STORAGE_KEY, list);
-  return updated;
+  return apiFetch<FollowUp>(`/api/follow-ups/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      ...(updates.dueDate !== undefined ? { dueDate: updates.dueDate } : {}),
+      ...(updates.dueTime !== undefined ? { dueTime: updates.dueTime } : {}),
+      ...(updates.type !== undefined ? { type: updates.type } : {}),
+      ...(updates.purpose !== undefined ? { purpose: updates.purpose } : {}),
+    }),
+  });
 }
 
+export type CompleteFollowUpApiInput = {
+  outcome: FollowUpOutcome;
+  outcomeNote?: string;
+  nextFollowUpDate?: string;
+  nextFollowUpType?: FollowUp['type'];
+  nextFollowUpPurpose?: string;
+  nextFollowUpAssigneeId?: string;
+  nextFollowUpDueTime?: string;
+  closedReason?: string;
+  closedNote?: string;
+  archiveRevisitDate?: string;
+  archiveReason?: string;
+  consecutiveNoAnswers?: number;
+};
+
+export async function completeFollowUpApi(
+  id: string,
+  body: CompleteFollowUpApiInput
+): Promise<{
+  completedFollowUp: FollowUp;
+  nextFollowUp: FollowUp | null;
+  lead: Lead;
+}> {
+  return apiFetch(`/api/follow-ups/${id}/complete`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+/** Legacy signature used by older AppContext paths — prefer completeFollowUpApi. */
 export async function completeFollowUp(
   id: string,
   outcome: FollowUpOutcome,
   outcomeNote?: string,
-  completedById?: string,
-  nextFollowUpId?: string
+  _completedById?: string,
+  _nextFollowUpId?: string
 ): Promise<FollowUp> {
-  const nowIso = toUTCISOString();
-  return updateFollowUp(id, {
-    status: 'Done',
-    outcome,
-    outcomeNote,
-    completedAt: nowIso,
-    completedById,
-    nextFollowUpId,
-  });
+  const result = await completeFollowUpApi(id, { outcome, outcomeNote });
+  return result.completedFollowUp;
 }
 
 export async function cancelPendingFollowUpsForLead(leadId: string): Promise<FollowUp[]> {
-  const list = await getFollowUps();
-  const cancelledIds = list.filter((f) => f.leadId === leadId && f.status === 'Pending').map((f) => f.id);
-  const updated = list.map((f) => {
-    if (f.leadId === leadId && f.status === 'Pending') {
-      return { ...f, status: 'Cancelled' as const };
-    }
-    return f;
-  });
-  await setItemAsync<FollowUp[]>(FOLLOW_UPS_STORAGE_KEY, updated);
-  for (const id of cancelledIds) {
-    await removeNotificationsByFollowUpId(id);
+  // Close/archive/complete endpoints cancel pending FUs server-side.
+  // Keep a client refresh helper for UI state.
+  const all = await getFollowUps();
+  const pending = all.filter((f) => f.leadId === leadId && f.status === 'Pending');
+  for (const fu of pending) {
+    await removeNotificationsByFollowUpId(fu.id).catch(() => undefined);
   }
-  return updated;
+  return getFollowUps();
 }
 
 export async function reassignFollowUp(
@@ -113,8 +119,9 @@ export async function reassignFollowUp(
 ): Promise<FollowUp> {
   const permission = canEditLead(actor, lead, followUps);
   if (!permission.allowed) throw new Error(permission.error);
-  return updateFollowUp(id, {
-    assignedToId: newAssigneeId,
+  return apiFetch<FollowUp>(`/api/follow-ups/${id}/reassign`, {
+    method: 'POST',
+    body: JSON.stringify({ newAssigneeId }),
   });
 }
 
@@ -128,23 +135,19 @@ export async function rescheduleFollowUp(
 ): Promise<FollowUp> {
   const permission = canEditLead(actor, lead, followUps);
   if (!permission.allowed) throw new Error(permission.error);
-  const fu = await getFollowUpById(id);
-  if (!fu) throw new Error(`Follow-up with ID ${id} not found.`);
-  return updateFollowUp(id, {
-    dueDate: newDueDate,
-    snoozeCount: (fu.snoozeCount || 0) + 1,
-    outcomeNote: snoozeReason
-      ? fu.outcomeNote
-        ? `${fu.outcomeNote}; Rescheduled: ${snoozeReason}`
-        : `Rescheduled: ${snoozeReason}`
-      : fu.outcomeNote,
+  return apiFetch<FollowUp>(`/api/follow-ups/${id}/reschedule`, {
+    method: 'POST',
+    body: JSON.stringify({
+      dueDate: newDueDate,
+      snoozeReason: snoozeReason ?? null,
+    }),
   });
 }
 
 export async function saveFollowUps(followUps: FollowUp[]): Promise<FollowUp[]> {
-  return setItemAsync<FollowUp[]>(FOLLOW_UPS_STORAGE_KEY, followUps);
+  return followUps;
 }
 
 export async function resetFollowUps(): Promise<FollowUp[]> {
-  return setItemAsync<FollowUp[]>(FOLLOW_UPS_STORAGE_KEY, INITIAL_FOLLOW_UPS);
+  return getFollowUps();
 }

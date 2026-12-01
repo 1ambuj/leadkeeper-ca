@@ -15,7 +15,9 @@ import {
 } from '../types';
 import { isUserOnLeave, isWorkingDay } from '../utils/dateUtils';
 import { getVisibleLeads } from './accessRules';
+import { buildReminderEmailBody, buildReminderEmailSubject } from './emailCopy';
 import { checkNoNextStep, isLeadStale } from './leadRules';
+import { reminderCopy } from './reminderCopy';
 import { resolveReminderRecipient } from './userRules';
 
 export interface DigestCounts {
@@ -104,15 +106,64 @@ export function countsAreEmpty(counts: DigestCounts): boolean {
   return counts.overdue + counts.dueToday + counts.meetingsToday + counts.noNextStep + counts.stale === 0;
 }
 
-function sectionText(title: string, counts: DigestCounts): string {
-  return [
+function digestLeadHighlights(
+  user: User,
+  leads: Lead[],
+  followUps: FollowUp[],
+  settings: AppSettings,
+  today: string,
+  limit = 5
+): string[] {
+  const visible = getVisibleLeads(user, leads, settings);
+  const visibleIds = new Set(visible.map((lead) => lead.id));
+  const openLead = (lead: Lead | undefined): lead is Lead =>
+    !!lead &&
+    lead.status !== 'Closed' &&
+    lead.status !== 'Archived' &&
+    lead.status !== 'Converted';
+
+  const pending = followUps.filter((item) => {
+    if (item.status !== 'Pending') return false;
+    const lead = leads.find((row) => row.id === item.leadId);
+    return openLead(lead) && visibleIds.has(lead.id);
+  });
+
+  const lines: string[] = [];
+  for (const item of pending) {
+    if (lines.length >= limit) break;
+    const lead = leads.find((row) => row.id === item.leadId);
+    if (!lead) continue;
+    const when =
+      item.dueDate < today
+        ? 'overdue'
+        : item.dueDate === today
+          ? item.type === 'Meeting'
+            ? 'meeting today'
+            : 'due today'
+          : '';
+    if (!when) continue;
+    lines.push(`- ${lead.companyName}: ${item.type} (${when})`);
+  }
+  return lines;
+}
+
+function sectionText(
+  title: string,
+  counts: DigestCounts,
+  highlights: string[] = []
+): string {
+  const lines = [
     title,
-    `Overdue follow-ups: ${counts.overdue}`,
-    `Due today: ${counts.dueToday}`,
+    `Pending beyond due date: ${counts.overdue}`,
+    `Scheduled for today: ${counts.dueToday}`,
     `Meetings today: ${counts.meetingsToday}`,
-    `Leads with no next step: ${counts.noNextStep}`,
-    `Stale leads: ${counts.stale}`,
-  ].join('\n');
+    `Awaiting a next step: ${counts.noNextStep}`,
+    `Quiet opportunities: ${counts.stale}`,
+  ];
+  if (highlights.length > 0) {
+    lines.push('Focus list:', ...highlights);
+  }
+  return lines.join('\n');
 }
 
 function firmOverdueLines(leads: Lead[], followUps: FollowUp[], users: User[], today: string): string[] {
@@ -165,7 +216,8 @@ export function buildMorningDigests(input: {
   input.users
     .filter((user) => user.active && user.id !== SYSTEM_USER.id && !isUserOnLeave(user, input.today))
     .forEach((user) => {
-      if (alreadySent(input.existingNotifications, user.id, 'morning_digest', input.today, undefined, 'today')) return;
+      // Digest is per user+day (no lead). Do not pass a fake leadId — 'today' is not a UUID and breaks DB insert/dedupe.
+      if (alreadySent(input.existingNotifications, user.id, 'morning_digest', input.today)) return;
       if (notes.some((item) => item.userId === user.id && item.type === 'morning_digest')) return;
 
       const own = digestCountsFor(user, input.leads, input.followUps, input.settings, input.today);
@@ -174,6 +226,13 @@ export function buildMorningDigests(input: {
         .map((person) => ({
           name: person.name,
           counts: digestCountsFor(person, input.leads, input.followUps, input.settings, input.today),
+          highlights: digestLeadHighlights(
+            person,
+            input.leads,
+            input.followUps,
+            input.settings,
+            input.today
+          ),
         }))
         .filter((section) => !countsAreEmpty(section.counts));
 
@@ -183,21 +242,32 @@ export function buildMorningDigests(input: {
 
       if (countsAreEmpty(own) && covering.length === 0 && firmLines.length === 0) return;
 
-      const parts = [sectionText('Your work', own)];
-      covering.forEach((section) => parts.push(sectionText(`Covering for ${section.name}`, section.counts)));
+      const ownHighlights = digestLeadHighlights(
+        user,
+        input.leads,
+        input.followUps,
+        input.settings,
+        input.today
+      );
+      const parts = [sectionText('Your work', own, ownHighlights)];
+      covering.forEach((section) =>
+        parts.push(sectionText(`Covering for ${section.name}`, section.counts, section.highlights))
+      );
       if (firmLines.length > 0) {
-        parts.push(['Firm overdue by consultant', ...firmLines].join('\n'));
+        parts.push(['Team summary — pending beyond due date', ...firmLines].join('\n'));
       }
-      parts.push('Open the Today screen.');
+      parts.push(
+        'When you have a moment, open Today to review and log outcomes. There is no need to force-close any opportunity — simply keep the next conversation planned.'
+      );
 
       notes.push({
         id: crypto.randomUUID(),
         userId: user.id,
         type: 'morning_digest',
-        title: 'Morning digest',
+        title: 'Your morning pre-sales briefing',
         message: parts.join('\n\n'),
-        leadId: 'today',
-        leadName: 'Today',
+        leadId: '',
+        leadName: '',
         createdAt,
         read: false,
         severity: 'info',
@@ -234,13 +304,19 @@ export function buildMeetingReminders(input: {
     if (alreadySent(input.existingNotifications, recipientId, 'meeting_reminder', input.today, followUp.id, lead.id)) return;
     if (notes.some((item) => item.followUpId === followUp.id && item.userId === recipientId)) return;
 
-    const prefix = coveringName ? `Covering for ${coveringName}. ` : '';
+    const copy = reminderCopy.meetingSoon({
+      coveringName,
+      companyName: lead.companyName,
+      dueTime: followUp.dueTime || input.settings.reminderTimes.defaultFollowUpTime || '11:00',
+      purpose: followUp.purpose,
+      minutes: leadMinutes,
+    });
     notes.push({
       id: crypto.randomUUID(),
       userId: recipientId,
       type: 'meeting_reminder',
-      title: coveringName ? `Covering for ${coveringName}: Meeting in ${leadMinutes} minutes` : `Meeting in ${leadMinutes} minutes`,
-      message: `${prefix}Meeting for "${lead.companyName}" at ${followUp.dueTime || input.settings.reminderTimes.defaultFollowUpTime}. Purpose: ${followUp.purpose}`,
+      title: copy.title,
+      message: copy.message,
       leadId: lead.id,
       leadName: lead.companyName,
       followUpId: followUp.id,
@@ -266,17 +342,29 @@ export function applyQuietHours(
 
 export function emailsForNotifications(
   notifications: Notification[],
-  users: User[]
+  users: User[],
+  options: {
+    appBaseUrl?: string;
+    leads?: Lead[];
+    followUps?: FollowUp[];
+    firmName?: string;
+  } = {}
 ): Omit<EmailOutboxRecord, 'id' | 'status' | 'createdAt'>[] {
   return notifications.flatMap((item) => {
     const user = users.find((row) => row.id === item.userId);
     if (!user || !user.email || !shouldSendEmail(item.type, user)) return [];
+    const ctx = {
+      appBaseUrl: options.appBaseUrl,
+      leads: options.leads,
+      followUps: options.followUps,
+      firmName: options.firmName,
+    };
     return [{
       to: user.email,
-      subject: item.title,
-      body: item.message,
+      subject: buildReminderEmailSubject(item, ctx),
+      body: buildReminderEmailBody(item, user, ctx),
       relatedType: item.type,
-      relatedId: item.followUpId || item.leadId,
+      relatedId: item.followUpId || item.leadId || item.type,
       userId: user.id,
     }];
   });

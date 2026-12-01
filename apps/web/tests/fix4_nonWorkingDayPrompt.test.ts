@@ -17,7 +17,7 @@ export function runFix4Tests() {
   if (sundayReason !== 'Sunday') {
     throw new Error(`Expected reason 'Sunday', got '${sundayReason}'`);
   }
-  console.log('? Correctly identified Sunday as non-working day');
+  console.log('✓ Correctly identified Sunday as non-working day');
 
   // Test 2: Holiday detection
   // 2026-10-20 is Dussehra
@@ -25,7 +25,7 @@ export function runFix4Tests() {
   if (holidayReason !== 'Dussehra') {
     throw new Error(`Expected reason 'Dussehra', got '${holidayReason}'`);
   }
-  console.log('? Correctly identified Dussehra as public holiday');
+  console.log('✓ Correctly identified Dussehra as public holiday');
 
   // Test 3: Normal working day
   // 2026-10-12 is Monday
@@ -33,14 +33,14 @@ export function runFix4Tests() {
   if (mondayReason !== null) {
     throw new Error(`Expected null for Monday, got '${mondayReason}'`);
   }
-  console.log('? Correctly returned null for standard working day (Monday)');
+  console.log('✓ Correctly returned null for standard working day (Monday)');
 
   // Test 4: getNextWorkingDay from Sunday moves to Monday
   const nextFromSunday = getNextWorkingDay('2026-10-11', workingDays, holidays);
   if (nextFromSunday !== '2026-10-12') {
     throw new Error(`Expected next working day to be 2026-10-12 (Monday), got ${nextFromSunday}`);
   }
-  console.log('? Next working day from Sunday correctly moved to Monday (2026-10-12)');
+  console.log('✓ Next working day from Sunday correctly moved to Monday (2026-10-12)');
 
   // Test 5: getNextWorkingDay from a holiday
   // 2026-10-02 is Gandhi Jayanti (Friday). Saturday 2026-10-03 is active working day.
@@ -48,7 +48,7 @@ export function runFix4Tests() {
   if (nextFromHoliday !== '2026-10-03') {
     throw new Error(`Expected next working day to be 2026-10-03, got ${nextFromHoliday}`);
   }
-  console.log('? Next working day from Friday holiday correctly moved to Saturday (2026-10-03)');
+  console.log('✓ Next working day from Friday holiday correctly moved to Saturday (2026-10-03)');
 
   console.log('Fix 4 Tests Passed!\n');
 }

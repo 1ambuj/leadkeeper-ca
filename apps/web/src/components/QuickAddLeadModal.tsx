@@ -14,10 +14,13 @@ import {
   Clock,
   Sparkles,
   ExternalLink,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
-import { canCreateLead } from '@shared/domain';
+import { canCreateLead, rupeesStringToPaise } from '@shared/domain';
 import { NonWorkingDayPrompt } from './NonWorkingDayPrompt';
 import { userSelectLabel } from './OnLeaveBadge';
+import { PriorityLabel } from './PriorityLabel';
 
 interface QuickAddLeadModalProps {
   isOpen: boolean;
@@ -51,6 +54,10 @@ export const QuickAddLeadModal: React.FC<QuickAddLeadModalProps> = ({
   const [services, setServices] = useState<string[]>(['GST Return & Audit']);
   const [priority, setPriority] = useState<Priority>('Hot');
   const [ownerId, setOwnerId] = useState<string>(currentUser.id);
+  const [showMoreDetails, setShowMoreDetails] = useState(false);
+  const [estimatedFeeRupees, setEstimatedFeeRupees] = useState('');
+  const [expectedCloseDate, setExpectedCloseDate] = useState('');
+  const [statutoryDeadline, setStatutoryDeadline] = useState('');
 
   // Mandatory Next Follow-Up State
   const [followUpType, setFollowUpType] = useState<FollowUpType>('Call');
@@ -101,7 +108,7 @@ export const QuickAddLeadModal: React.FC<QuickAddLeadModalProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
 
@@ -123,7 +130,17 @@ export const QuickAddLeadModal: React.FC<QuickAddLeadModalProps> = ({
       return;
     }
 
-    const res = addLead({
+    let estimatedFeePaise: number | null = null;
+    if (estimatedFeeRupees.trim()) {
+      const paise = rupeesStringToPaise(estimatedFeeRupees);
+      if (paise === null) {
+        setErrorMsg('Estimated fee must be a valid rupee amount (e.g. 25000 or 1234.56).');
+        return;
+      }
+      estimatedFeePaise = paise;
+    }
+
+    const res = await addLead({
       companyName,
       contactPerson: contactPerson.trim() || companyName.trim(),
       mobile: validation.cleanMobile,
@@ -141,6 +158,9 @@ export const QuickAddLeadModal: React.FC<QuickAddLeadModalProps> = ({
       followUpPurpose,
       followUpAssigneeId,
       duplicateOverrideReason: duplicateReason.trim() || undefined,
+      estimatedFeePaise,
+      expectedCloseDate: expectedCloseDate || null,
+      statutoryDeadline: statutoryDeadline || null,
     });
 
     if (res.success && res.leadId) {
@@ -364,7 +384,7 @@ export const QuickAddLeadModal: React.FC<QuickAddLeadModalProps> = ({
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
-                  ?? Hot
+                  <PriorityLabel priority="Hot" />
                 </button>
                 <button
                   type="button"
@@ -375,7 +395,7 @@ export const QuickAddLeadModal: React.FC<QuickAddLeadModalProps> = ({
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
-                  ? Warm
+                  <PriorityLabel priority="Warm" />
                 </button>
                 <button
                   type="button"
@@ -386,7 +406,7 @@ export const QuickAddLeadModal: React.FC<QuickAddLeadModalProps> = ({
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
-                  ?? Cold
+                  <PriorityLabel priority="Cold" />
                 </button>
               </div>
             </div>
@@ -440,13 +460,69 @@ export const QuickAddLeadModal: React.FC<QuickAddLeadModalProps> = ({
             </div>
           </div>
 
+          {/* Optional pipeline fields — collapsed by default for speed */}
+          <div className="border border-slate-200 rounded-lg overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowMoreDetails((v) => !v)}
+              className="w-full flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 cursor-pointer"
+            >
+              {showMoreDetails ? (
+                <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+              ) : (
+                <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+              )}
+              More details
+              <span className="font-normal text-slate-400">(fee, close date, statutory deadline)</span>
+            </button>
+            {showMoreDetails && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 border-t border-slate-200">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Estimated fee (₹)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="e.g. 25000 or 1234.56"
+                    value={estimatedFeeRupees}
+                    onChange={(e) => setEstimatedFeeRupees(e.target.value)}
+                    className="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded bg-white focus:ring-1 focus:ring-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Expected close date
+                  </label>
+                  <input
+                    type="date"
+                    value={expectedCloseDate}
+                    onChange={(e) => setExpectedCloseDate(e.target.value)}
+                    className="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded bg-white focus:ring-1 focus:ring-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    Statutory deadline
+                  </label>
+                  <input
+                    type="date"
+                    value={statutoryDeadline}
+                    onChange={(e) => setStatutoryDeadline(e.target.value)}
+                    className="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded bg-white focus:ring-1 focus:ring-amber-500"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* MANDATORY NEXT FOLLOW-UP BLOCK (RULE GR-01) */}
           <div className="bg-amber-50/70 border-2 border-amber-400 rounded-xl p-4 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-amber-700" />
                 <h3 className="font-bold text-slate-900 text-xs sm:text-sm">
-                  Mandatory Next Follow-up (Rule GR-01)
+                  Mandatory next follow-up
                 </h3>
               </div>
               <span className="text-[10px] bg-amber-200 text-amber-900 font-black px-2 py-0.5 rounded uppercase">

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { Lead, Priority, LeadStatus, FollowUp } from '@shared/types';
 import { SERVICE_OPTIONS } from '../data/seedData';
@@ -27,9 +27,16 @@ import {
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
-import { canViewAllLeads, checkNoNextStep, buildLeadExportRows, canImportLeads } from '@shared/domain';
+import {
+  buildClientWhatsAppMessage,
+  canViewAllLeads,
+  checkNoNextStep,
+  buildLeadExportRows,
+  canImportLeads,
+} from '@shared/domain';
 import { downloadTable } from '../services/spreadsheetService';
 import { OnLeaveBadge, userSelectLabel } from './OnLeaveBadge';
+import { PriorityLabel } from './PriorityLabel';
 import { ImportLeadsModal } from './ImportLeadsModal';
 
 interface LeadListScreenProps {
@@ -37,6 +44,8 @@ interface LeadListScreenProps {
   onOpenQuickAdd: () => void;
   onOpenCompleteModal: (followUp: FollowUp, lead: Lead) => void;
   onOpenScheduleModal: (lead: Lead) => void;
+  /** Optional deep-link tab from dashboard drill-down. */
+  initialTab?: string;
 }
 
 export const LeadListScreen: React.FC<LeadListScreenProps> = ({
@@ -44,6 +53,7 @@ export const LeadListScreen: React.FC<LeadListScreenProps> = ({
   onOpenQuickAdd,
   onOpenCompleteModal,
   onOpenScheduleModal,
+  initialTab,
 }) => {
   const {
     visibleLeads,
@@ -58,10 +68,14 @@ export const LeadListScreen: React.FC<LeadListScreenProps> = ({
   } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<string>('all_open');
+  const [activeTab, setActiveTab] = useState<string>(initialTab || 'all_open');
   const [filterOwner, setFilterOwner] = useState<string>('all');
   const [filterPriority, setFilterPriority] = useState<string>('all');
   const [filterService, setFilterService] = useState<string>('all');
+
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
 
   // Bulk reassign state
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
@@ -227,7 +241,7 @@ export const LeadListScreen: React.FC<LeadListScreenProps> = ({
             Overdue Follow-ups
           </TabsTrigger>
           <TabsTrigger value="no_next_step" className="px-3 py-2 text-xs text-destructive data-active:text-destructive">
-            No Next Step (GR-01)
+            No next step
           </TabsTrigger>
           <TabsTrigger value="hot" className="px-3 py-2 text-xs">
             Hot Leads
@@ -286,9 +300,9 @@ export const LeadListScreen: React.FC<LeadListScreenProps> = ({
             className="px-2.5 py-1.5 border border-slate-200 rounded bg-white text-slate-700"
           >
             <option value="all">All Priorities</option>
-            <option value="Hot">?? Hot</option>
-            <option value="Warm">? Warm</option>
-            <option value="Cold">?? Cold</option>
+            <option value="Hot">Hot</option>
+            <option value="Warm">Warm</option>
+            <option value="Cold">Cold</option>
           </select>
 
           <select
@@ -365,7 +379,12 @@ export const LeadListScreen: React.FC<LeadListScreenProps> = ({
             const isSelected = selectedLeadIds.includes(lead.id);
 
             const whatsappMessage = encodeURIComponent(
-              `Hello ${lead.contactPerson}, this is ${currentUser.shortName} from SSA & Associates Chartered Accountants regarding your enquiry for ${lead.services[0]}. How may we assist?`
+              buildClientWhatsAppMessage({
+                contactPerson: lead.contactPerson,
+                consultantShortName: currentUser.shortName,
+                serviceHint: lead.services[0],
+                purpose: pendingFu?.purpose,
+              })
             );
 
             return (
@@ -418,7 +437,7 @@ export const LeadListScreen: React.FC<LeadListScreenProps> = ({
                             : 'bg-blue-50 text-blue-700'
                         }`}
                       >
-                        {lead.priority === 'Hot' ? '?? Hot' : lead.priority === 'Warm' ? '? Warm' : '?? Cold'}
+                        <PriorityLabel priority={lead.priority} />
                       </span>
 
                       {/* Status badge */}
@@ -429,7 +448,7 @@ export const LeadListScreen: React.FC<LeadListScreenProps> = ({
                       {/* Stale warning */}
                       {isStale && (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
-                          ?? Stale Lead
+                          Stale lead
                         </span>
                       )}
 
@@ -442,13 +461,13 @@ export const LeadListScreen: React.FC<LeadListScreenProps> = ({
 
                     <div className="flex items-center gap-2 text-xs text-slate-500 flex-wrap">
                       <span className="text-slate-700 font-medium">{lead.contactPerson}</span>
-                      <span>�</span>
+                      <span>·</span>
                       <span className="font-mono text-slate-600">{lead.mobile}</span>
-                      <span>�</span>
+                      <span>·</span>
                       <span>{lead.city}</span>
                       {lead.pan && (
                         <>
-                          <span>�</span>
+                          <span>·</span>
                           <span className="font-mono text-slate-600">PAN: {lead.pan}</span>
                         </>
                       )}
@@ -515,7 +534,7 @@ export const LeadListScreen: React.FC<LeadListScreenProps> = ({
                     <div className="bg-red-100 border border-red-300 rounded p-2 text-red-950 font-bold flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
                         <ShieldAlert className="w-4 h-4 text-red-600 shrink-0" />
-                        <span className="text-[11px]">NO NEXT STEP! (GR-01)</span>
+                        <span className="text-[11px]">No next step</span>
                       </div>
                       <button
                         onClick={() => onOpenScheduleModal(lead)}
@@ -537,7 +556,7 @@ export const LeadListScreen: React.FC<LeadListScreenProps> = ({
                     </div>
                   </div>
 
-                  {/* Call (sky) � WhatsApp (emerald) � Complete (primary) � Details */}
+                  {/* Call (sky) — WhatsApp (emerald) — Complete (primary) — Details */}
                   <a
                     href={`tel:+91${lead.mobile}`}
                     className="p-2 rounded-md bg-sky-50 text-sky-800 hover:bg-sky-100 border border-sky-200 transition"

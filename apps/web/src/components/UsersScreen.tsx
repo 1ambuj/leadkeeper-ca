@@ -263,7 +263,7 @@ export const UsersScreen: React.FC = () => {
             <span>Users &amp; Staff Directory</span>
           </h1>
           <p className="text-xs text-slate-500">
-            Manage consultants, partners, leave schedules, and backup delegation (Rule GR-01 to GR-08)
+            Manage consultants, partners, leave schedules, and backup delegation
           </p>
         </div>
 

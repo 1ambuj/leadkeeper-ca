@@ -1,7 +1,7 @@
 import { canEditLead } from '@shared/domain';
 import type { FollowUp, Lead, User, UserRole } from '@shared/types';
 import { pool } from '../db/pool';
-import { getLeadById } from '../modules/leads/leads.service';
+import { getLeadRowById } from '../modules/leads/leads.service';
 import type { VisibilityActor } from './visibleLeads';
 
 const EDIT_DENIED_MESSAGE =
@@ -72,7 +72,7 @@ export async function resolveLeadEditAccess(
   leadId: string,
   viewer: VisibilityActor
 ): Promise<LeadEditDecision> {
-  const lead = await getLeadById(leadId, viewer);
+  const lead = await getLeadRowById(leadId, viewer);
   if (!lead) return { status: 'not_found' };
 
   const fuResult = await pool.query(

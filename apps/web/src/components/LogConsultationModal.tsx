@@ -39,7 +39,7 @@ export const LogConsultationModal: React.FC<LogConsultationModalProps> = ({
       return;
     }
     if (!nextDate || !nextPurpose.trim()) {
-      alert('Rule GR-01 / F05: Choosing next step date and purpose is mandatory.');
+      alert('Choosing the next-step date and purpose is required.');
       return;
     }
 

@@ -103,7 +103,7 @@ export function runFix5Tests() {
       `Expected restored status 'Proposal pending', but got '${status1}'. Must not force 'New'!`
     );
   }
-  console.log('? Restored lead 1 to previousStatus "Proposal pending" (not "New")');
+  console.log('✓ Restored lead 1 to previousStatus "Proposal pending" (not "New")');
 
   const status2 = result.reopenedLeadStatuses['lead-archived-2'];
   if (status2 !== 'Consultation') {
@@ -111,13 +111,13 @@ export function runFix5Tests() {
       `Expected restored status 'Consultation', but got '${status2}'. Must not force 'New'!`
     );
   }
-  console.log('? Restored lead 2 to previousStatus "Consultation" (not "New")');
+  console.log('✓ Restored lead 2 to previousStatus "Consultation" (not "New")');
 
   const status3 = result.reopenedLeadStatuses['lead-archived-3'];
   if (status3 !== 'New') {
     throw new Error(`Expected fallback to 'New' when previousStatus is undefined, got '${status3}'`);
   }
-  console.log('? Fallback to "New" when no previousStatus was specified');
+  console.log('✓ Fallback to "New" when no previousStatus was specified');
 
   console.log('Fix 5 Tests Passed!\n');
 }

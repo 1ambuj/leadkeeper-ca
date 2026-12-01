@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { z } from "zod";
 import { asyncHandler } from "../../middleware/asyncHandler";
 import { AppError } from "../../lib/errors";
 import { assertActiveUserId } from "../../lib/activeUser";
@@ -15,8 +16,10 @@ import {
   completeFollowUp,
   createFollowUp,
   getFollowUpById,
+  getFollowUpRowById,
   getFollowUps,
   reassignFollowUp,
+  rescheduleFollowUp,
   updateFollowUp,
 } from "./followUps.service";
 
@@ -48,12 +51,20 @@ function sendDbError(res: { status: (code: number) => { json: (body: unknown) =>
   res.status(500).json({ error: "Could not save the follow-up." });
 }
 
+const rescheduleBodySchema = z
+  .object({
+    dueDate: z.string().min(1),
+    purpose: z.string().min(1).optional(),
+    snoozeReason: z.string().nullable().optional(),
+  })
+  .strict();
+
 async function requireEditOnFollowUpLead(
   followUpId: string,
   viewer: { id: string; role: "admin" | "consultant" },
   res: { status: (code: number) => { json: (body: unknown) => void } }
 ) {
-  const followUp = await getFollowUpById(followUpId, viewer);
+  const followUp = await getFollowUpRowById(followUpId, viewer);
   if (!followUp) {
     res.status(404).json({ error: "Follow-up not found" });
     return null;
@@ -157,6 +168,27 @@ followUpsRouter.patch(
 
     try {
       const followUp = await updateFollowUp(paramId(req.params.id), body, viewer);
+      if (!followUp) {
+        res.status(404).json({ error: "Follow-up not found" });
+        return;
+      }
+      res.json(followUp);
+    } catch (error) {
+      sendDbError(res, error);
+    }
+  })
+);
+
+followUpsRouter.post(
+  "/:id/reschedule",
+  asyncHandler(async (req, res) => {
+    const body = parseStrictBody(rescheduleBodySchema, req.body, "Invalid reschedule payload.");
+    const viewer = viewerOf(req);
+    const existing = await requireEditOnFollowUpLead(paramId(req.params.id), viewer, res);
+    if (!existing) return;
+
+    try {
+      const followUp = await rescheduleFollowUp(paramId(req.params.id), body, viewer);
       if (!followUp) {
         res.status(404).json({ error: "Follow-up not found" });
         return;

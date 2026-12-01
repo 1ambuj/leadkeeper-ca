@@ -128,12 +128,41 @@ export function assertLeadContactFields(input: {
   }
 }
 
+/** Fee / close / statutory rules for create and patch. */
+export function assertLeadPipelineFields(input: {
+  estimatedFeePaise?: number | null;
+  expectedCloseDate?: string | null;
+  statutoryDeadline?: string | null;
+  createdDate?: string | null;
+  today?: string | null;
+  isCreate?: boolean;
+}): void {
+  const fields: Record<string, string> = {};
+  if (
+    input.estimatedFeePaise != null &&
+    (!Number.isInteger(input.estimatedFeePaise) || input.estimatedFeePaise < 0)
+  ) {
+    fields.estimatedFeePaise = 'Estimated fee must be a whole number of paise (0 or more).';
+  }
+  if (input.expectedCloseDate && input.createdDate && input.expectedCloseDate < input.createdDate) {
+    fields.expectedCloseDate = 'Expected close date cannot be before the lead was created.';
+  }
+  if (input.isCreate && input.statutoryDeadline && input.today && input.statutoryDeadline < input.today) {
+    fields.statutoryDeadline = 'Statutory deadline cannot be in the past when creating a lead.';
+  }
+  if (Object.keys(fields).length > 0) {
+    throw new FieldsValidationError('Lead validation failed.', fields);
+  }
+}
+
+const dateYmd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD');
+
 export const createLeadBodySchema = z
   .object({
     companyName: z.string().min(1),
     contactPerson: z.string().min(1),
     mobile: z.string().min(1),
-    email: z.string().min(1),
+    email: z.string().optional().default(''),
     pan: z.string().nullable().optional(),
     city: z.string().min(1),
     source: z.enum(leadSources),
@@ -141,6 +170,9 @@ export const createLeadBodySchema = z
     services: z.array(z.string().min(1)).min(1),
     priority: z.enum(priorities),
     ownerId: z.string().min(1),
+    estimatedFeePaise: z.number().int().nonnegative().nullable().optional(),
+    expectedCloseDate: dateYmd.nullable().optional(),
+    statutoryDeadline: dateYmd.nullable().optional(),
   })
   .strict();
 
@@ -149,13 +181,16 @@ export const patchLeadBodySchema = z
     companyName: z.string().min(1).optional(),
     contactPerson: z.string().min(1).optional(),
     mobile: z.string().min(1).optional(),
-    email: z.string().min(1).optional(),
+    email: z.string().optional(),
     pan: z.string().nullable().optional(),
     city: z.string().min(1).optional(),
     source: z.enum(leadSources).optional(),
     referredBy: z.string().nullable().optional(),
     services: z.array(z.string().min(1)).min(1).optional(),
     priority: z.enum(priorities).optional(),
+    estimatedFeePaise: z.number().int().nonnegative().nullable().optional(),
+    expectedCloseDate: dateYmd.nullable().optional(),
+    statutoryDeadline: dateYmd.nullable().optional(),
   })
   .strict();
 
@@ -193,6 +228,15 @@ export const completeFollowUpBodySchema = z
     nextFollowUpType: z.enum(followUpTypes).nullable().optional(),
     nextFollowUpPurpose: z.string().nullable().optional(),
     nextFollowUpAssigneeId: z.string().nullable().optional(),
+    nextFollowUpDueTime: z.string().nullable().optional(),
+    closedReason: z
+      .enum(['Price', 'Went elsewhere', 'No need', 'No response', 'Other'])
+      .nullable()
+      .optional(),
+    closedNote: z.string().nullable().optional(),
+    archiveRevisitDate: z.string().nullable().optional(),
+    archiveReason: z.string().nullable().optional(),
+    consecutiveNoAnswers: z.number().int().nonnegative().nullable().optional(),
   })
   .strict();
 

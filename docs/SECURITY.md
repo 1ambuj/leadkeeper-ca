@@ -26,6 +26,8 @@ CORS allows only the exact `CORS_ORIGIN` value, with credentials, and a short al
 | `SESSION_ABSOLUTE_HOURS` | no (default `12`) | Absolute session lifetime |
 | `SESSION_IDLE_HOURS` | no (default `2`) | Idle timeout |
 | `SEED_USER_PASSWORD` | seed script only | Not validated at API startup |
+| `EMAIL_PROVIDER` | no (default `console`) | `console` \| `smtp` \| `resend` |
+| `SMTP_*` / `RESEND_API_KEY` / `EMAIL_FROM` | when not console | Real mail credentials — never commit |
 
 Startup validates the API variables with Zod and exits if a required value is missing or still a `change-me` placeholder. In `NODE_ENV=test`, safe test defaults are allowed.
 

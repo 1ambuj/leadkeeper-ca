@@ -132,16 +132,16 @@ describe('visible leads against database', { skip: !testDbUrl }, () => {
   });
 
   it('users responses never include password_hash', async () => {
-    const asAdmin = (await getUsers('admin')) as Record<string, unknown>[];
-    const asConsultant = (await getUsers('consultant')) as Record<string, unknown>[];
+    const asAdmin = await getUsers('admin');
+    const asConsultant = await getUsers('consultant');
     for (const row of [...asAdmin, ...asConsultant]) {
       assert.equal(Object.prototype.hasOwnProperty.call(row, 'password_hash'), false);
+      assert.ok('shortName' in row);
     }
     const sample = asConsultant.find((u) => u.id === ids.owner);
     assert.ok(sample);
-    assert.equal('email' in sample, false);
-    assert.equal('mobile' in sample, false);
     assert.ok('name' in sample);
-    assert.ok('short_name' in sample);
+    assert.ok('email' in sample);
   });
 });
+

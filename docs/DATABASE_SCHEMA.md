@@ -68,6 +68,9 @@ Prospect / client opportunity. Status machine and mandatory next step (GR-01).
 | `archive_revisit_date`, `archive_reason`, `previous_status` | Archive / reopen |
 | `stale_notification_sent_at` | Stale alert once |
 | `consecutive_no_answers` | Escalation signal |
+| `estimated_fee_paise` | Nullable pipeline fee estimate (BIGINT paise) |
+| `expected_close_date` | Nullable expected close date |
+| `statutory_deadline` | Nullable statutory / notice deadline |
 
 **Indexes:** `owner_id`, `status`, `mobile`, `email`, `pan`.
 
@@ -195,15 +198,102 @@ One row per finished Excel/CSV import (no unique on `file_hash + user_id`; hash 
 
 ---
 
-## Rule ? table map (summary)
+## firms
+
+Practice / tenant. Seeded default row `SSA` (`00000000-0000-4000-8000-0000000000f1`). New pricing tables reference `firm_id`; existing tables are unchanged in this step.
+
+| Column | Purpose / rule |
+|---|---|
+| `id`, `name`, `short_name` | Identity (`short_name` unique) |
+| `active`, `created_at` | Soft-disable |
+
+---
+
+## services
+
+Sellable catalogue (GST, audit, notice, etc.).
+
+| Column | Purpose / rule |
+|---|---|
+| `firm_id` | Tenant |
+| `name`, `family` | Recurring / Annual / One-time / Notice / Advisory |
+| `billing_type` | One-time / Monthly / Yearly |
+| `unit` | Display unit (e.g. month, engagement) |
+| `gst_rate_percent` | GST on professional fee for lines |
+| `requires_acceptance_check`, `active` | Workflow / soft-hide |
+
+---
+
+## service_prices
+
+Append-only price book. Money is **BIGINT paise** (never float). `CHECK minimum_paise > 0 AND minimum_paise <= standard_paise`. Unique `(service_id, effective_from)`. Triggers block `UPDATE` / `DELETE`. Domain: `getEffectivePrice` picks the latest row with `effective_from <= onDate`.
+
+| Column | Purpose / rule |
+|---|---|
+| `standard_paise`, `minimum_paise` | List price and floor |
+| `effective_from` | When this row becomes active |
+| `created_by` | Who published the price |
+
+**Indexes:** FKs; `(service_id, effective_from)`.
+
+---
+
+## proposals
+
+One commercial proposal per opportunity (lead), versioned.
+
+| Column | Purpose / rule |
+|---|---|
+| `firm_id`, `lead_id` | Tenant + opportunity |
+| `current_version_no`, `status` | Pointer to active version |
+| `created_by`, `created_at` | Audit |
+
+---
+
+## proposal_versions
+
+Immutable body after leaving `Draft` (trigger allows only status / sent / accepted field changes). Partial unique index: at most one `Accepted` version per proposal. Statuses: Draft, Pending approval, Sent, Negotiating, Accepted, Rejected, Expired, Superseded. Totals stored as paise; `snapshot` freezes catalogue text at send time.
+
+---
+
+## proposal_items
+
+Lines on a version. Discount is not a column — it is `unit_standard_paise − unit_quoted_paise`. `CHECK`: if `unit_quoted_paise < unit_minimum_paise`, reason code required and comment ≥ 20 chars. Domain: `computeLine` (qty × quoted, GST half-up per line) and `computeProposalTotals` (sum of rounded lines). Items cannot change when version status ≠ Draft.
+
+---
+
+## price_approvals
+
+Below-minimum / exception workflow on a version (`Pending` / `Approved` / `Rejected`).
+
+---
+
+## proposal_events
+
+Append-only audit trail of proposal actions (`UPDATE`/`DELETE` blocked by trigger).
+
+---
+
+## lead_stage_history
+
+Append-only status transitions for a lead. Table only in this step — app does not write yet.
+
+---
+
+## Rule → table map (summary)
 
 | Rule | Tables / constraints |
 |---|---|
 | GR-01 mandatory next step | `follow_ups` + `one_pending_follow_up_per_lead` |
-| GR-02 assignee ? ownership | `leads.owner_id` vs `follow_ups.assigned_to_id` |
+| GR-02 assignee → ownership | `leads.owner_id` vs `follow_ups.assigned_to_id` |
 | GR-03 history kept | notes, activity_logs, follow_ups (no deletes) |
 | GR-06 mobile/PAN | validated in domain; columns on `leads` |
 | F02 duplicates | indexes on mobile/email/pan; app checks |
 | Reminder idempotency | `notifications.dedupe_key` |
 | Leave cover | `users.backup_user_id`, `notifications.covering_for_user_id` |
 | Settings / working days | `settings`, `holidays` |
+| Price book append-only | `service_prices` triggers |
+| Below-minimum quote | `proposal_items` CHECK + `pricingRules.validateBelowMinimumReason` |
+| One accepted proposal version | `uq_proposal_versions_one_accepted` |
+| Locked sent versions | `proposal_versions` / `proposal_items` triggers |
+| Money in paise | all `*_paise` BIGINT columns; `formatRupees` / `computeLine` |

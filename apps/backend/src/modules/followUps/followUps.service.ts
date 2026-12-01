@@ -1,3 +1,7 @@
+import { nextStatusAfterOutcome } from "@shared/domain";
+import { changeLeadStatus } from "../../lib/changeLeadStatus";
+import type { ClosedReason, FollowUp, Lead, LeadStatus } from "@shared/types";
+import { mapFollowUpRow, mapLeadRow } from "../../jobs/mappers";
 import { pool } from "../../db/pool";
 import {
   visibleLeadsCondition,
@@ -93,10 +97,11 @@ export const getFollowUps = async (
      ORDER BY follow_ups.due_date ASC, follow_ups.created_at DESC`;
 
   const result = await pool.query(sql, values);
-  return result.rows;
+  return result.rows.map((row) => mapFollowUpRow(row as Record<string, unknown>));
 };
 
-export const getFollowUpById = async (id: string, viewer: VisibilityActor) => {
+/** Raw row for edit gates that still read snake_case columns. */
+export const getFollowUpRowById = async (id: string, viewer: VisibilityActor) => {
   const vis = visibleLeadsCondition(viewer, "leads", 2);
   const result = await pool.query(
     `SELECT follow_ups.*
@@ -109,11 +114,19 @@ export const getFollowUpById = async (id: string, viewer: VisibilityActor) => {
   return result.rows[0] ?? null;
 };
 
+export const getFollowUpById = async (
+  id: string,
+  viewer: VisibilityActor
+): Promise<FollowUp | null> => {
+  const row = await getFollowUpRowById(id, viewer);
+  return row ? mapFollowUpRow(row as Record<string, unknown>) : null;
+};
+
 export const createFollowUp = async (
   followUp: CreateFollowUpInput,
   createdById: string,
   viewer: VisibilityActor
-) => {
+): Promise<FollowUp | null> => {
   const lead = await getLeadById(followUp.leadId, viewer);
   if (!lead) return null;
 
@@ -137,7 +150,7 @@ export const createFollowUp = async (
     );
     await client.query("UPDATE leads SET last_activity_at = NOW() WHERE id = $1", [followUp.leadId]);
     await client.query("COMMIT");
-    return result.rows[0];
+    return mapFollowUpRow(result.rows[0] as Record<string, unknown>);
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
@@ -150,8 +163,8 @@ export const updateFollowUp = async (
   id: string,
   patch: FollowUpPatch,
   viewer: VisibilityActor
-) => {
-  const existing = await getFollowUpById(id, viewer);
+): Promise<FollowUp | null> => {
+  const existing = await getFollowUpRowById(id, viewer);
   if (!existing) return null;
 
   const sets: string[] = [];
@@ -164,29 +177,82 @@ export const updateFollowUp = async (
     }
   }
 
-  if (sets.length === 0) return existing;
+  if (sets.length === 0) {
+    return mapFollowUpRow(existing as Record<string, unknown>);
+  }
 
   values.push(id);
   const result = await pool.query(
     `UPDATE follow_ups SET ${sets.join(", ")} WHERE id = $${values.length} RETURNING *`,
     values
   );
-  return result.rows[0] ?? null;
+  return result.rows[0]
+    ? mapFollowUpRow(result.rows[0] as Record<string, unknown>)
+    : null;
+};
+
+export const rescheduleFollowUp = async (
+  id: string,
+  input: { dueDate: string; purpose?: string; snoozeReason?: string | null },
+  viewer: VisibilityActor
+): Promise<FollowUp | null> => {
+  const existing = await getFollowUpRowById(id, viewer);
+  if (!existing) return null;
+
+  const note = input.snoozeReason?.trim()
+    ? existing.outcome_note
+      ? `${existing.outcome_note}; Rescheduled: ${input.snoozeReason.trim()}`
+      : `Rescheduled: ${input.snoozeReason.trim()}`
+    : existing.outcome_note;
+
+  const result = await pool.query(
+    `UPDATE follow_ups
+     SET due_date = $1,
+         purpose = COALESCE($2, purpose),
+         snooze_count = snooze_count + 1,
+         outcome_note = $3
+     WHERE id = $4
+     RETURNING *`,
+    [input.dueDate, input.purpose ?? null, note, id]
+  );
+  await pool.query(`UPDATE leads SET last_activity_at = NOW() WHERE id = $1`, [
+    existing.lead_id,
+  ]);
+  return result.rows[0]
+    ? mapFollowUpRow(result.rows[0] as Record<string, unknown>)
+    : null;
 };
 
 export const reassignFollowUp = async (
   id: string,
   newAssigneeId: string,
   viewer: VisibilityActor
-) => {
-  const existing = await getFollowUpById(id, viewer);
+): Promise<FollowUp | null> => {
+  const existing = await getFollowUpRowById(id, viewer);
   if (!existing) return null;
 
   const result = await pool.query(
     `UPDATE follow_ups SET assigned_to_id = $1 WHERE id = $2 RETURNING *`,
     [newAssigneeId, id]
   );
-  return result.rows[0] ?? null;
+  return result.rows[0]
+    ? mapFollowUpRow(result.rows[0] as Record<string, unknown>)
+    : null;
+};
+
+export const cancelPendingFollowUpsForLead = async (
+  leadId: string
+): Promise<FollowUp[]> => {
+  await pool.query(
+    `UPDATE follow_ups SET status = 'Cancelled' WHERE lead_id = $1 AND status = 'Pending'`,
+    [leadId]
+  );
+  await pool.query(`DELETE FROM notifications WHERE lead_id = $1`, [leadId]);
+  const result = await pool.query(
+    `SELECT * FROM follow_ups WHERE lead_id = $1 ORDER BY created_at DESC`,
+    [leadId]
+  );
+  return result.rows.map((row) => mapFollowUpRow(row as Record<string, unknown>));
 };
 
 export type CompleteFollowUpInput = {
@@ -196,6 +262,12 @@ export type CompleteFollowUpInput = {
   nextFollowUpType?: FollowUpType | null;
   nextFollowUpPurpose?: string | null;
   nextFollowUpAssigneeId?: string | null;
+  nextFollowUpDueTime?: string | null;
+  closedReason?: ClosedReason | null;
+  closedNote?: string | null;
+  archiveRevisitDate?: string | null;
+  archiveReason?: string | null;
+  consecutiveNoAnswers?: number | null;
 };
 
 export const completeFollowUp = async (
@@ -203,16 +275,32 @@ export const completeFollowUp = async (
   input: CompleteFollowUpInput,
   completedById: string,
   viewer: VisibilityActor
-) => {
-  const visible = await getFollowUpById(id, viewer);
+): Promise<{
+  completedFollowUp: FollowUp;
+  nextFollowUp: FollowUp | null;
+  lead: Lead;
+} | null> => {
+  const visible = await getFollowUpRowById(id, viewer);
   if (!visible) return null;
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const current = await client.query("SELECT * FROM follow_ups WHERE id = $1 FOR UPDATE", [id]);
+    const current = await client.query(
+      "SELECT * FROM follow_ups WHERE id = $1 FOR UPDATE",
+      [id]
+    );
     const row = current.rows[0];
     if (!row) {
+      await client.query("ROLLBACK");
+      return null;
+    }
+
+    const leadRow = await client.query("SELECT * FROM leads WHERE id = $1 FOR UPDATE", [
+      row.lead_id,
+    ]);
+    const lead = leadRow.rows[0];
+    if (!lead) {
       await client.query("ROLLBACK");
       return null;
     }
@@ -239,7 +327,7 @@ export const completeFollowUp = async (
         [
           row.lead_id,
           input.nextFollowUpDate,
-          row.due_time,
+          input.nextFollowUpDueTime ?? row.due_time,
           input.nextFollowUpType ?? row.type,
           input.nextFollowUpPurpose,
           input.nextFollowUpAssigneeId ?? row.assigned_to_id,
@@ -247,13 +335,66 @@ export const completeFollowUp = async (
         ]
       );
       next = inserted.rows[0];
-      await client.query("UPDATE follow_ups SET next_follow_up_id = $1 WHERE id = $2", [next.id, id]);
+      await client.query(
+        "UPDATE follow_ups SET next_follow_up_id = $1 WHERE id = $2",
+        [next.id, id]
+      );
       completed.rows[0].next_follow_up_id = next.id;
+    } else if (input.outcome === "Not interested" || input.outcome === "Not now") {
+      await client.query(
+        `UPDATE follow_ups SET status = 'Cancelled'
+         WHERE lead_id = $1 AND status = 'Pending' AND id <> $2`,
+        [row.lead_id, id]
+      );
     }
 
-    await client.query("UPDATE leads SET last_activity_at = NOW() WHERE id = $1", [row.lead_id]);
+    const nextStatus = nextStatusAfterOutcome(
+      lead.status as LeadStatus,
+      input.outcome
+    ) as LeadStatus;
+    const consecutive =
+      input.consecutiveNoAnswers !== undefined && input.consecutiveNoAnswers !== null
+        ? input.consecutiveNoAnswers
+        : input.outcome === "No answer"
+          ? Number(lead.consecutive_no_answers ?? 0) + 1
+          : 0;
+
+    const statusBefore = lead.status as LeadStatus;
+    await changeLeadStatus(client, String(row.lead_id), nextStatus, completedById, {
+      reason: input.outcome,
+    });
+
+    const updatedLead = await client.query(
+      `UPDATE leads
+       SET previous_status = CASE WHEN $1::text = 'Not now' THEN $2::text ELSE previous_status END,
+           consecutive_no_answers = $3,
+           closed_reason = CASE WHEN $1::text = 'Not interested' THEN $4 ELSE closed_reason END,
+           closed_note = CASE WHEN $1::text = 'Not interested' THEN $5 ELSE closed_note END,
+           archive_revisit_date = CASE WHEN $1::text = 'Not now' THEN $6 ELSE archive_revisit_date END,
+           archive_reason = CASE WHEN $1::text = 'Not now' THEN $7 ELSE archive_reason END,
+           last_activity_at = NOW()
+       WHERE id = $8
+       RETURNING *`,
+      [
+        input.outcome,
+        statusBefore,
+        consecutive,
+        input.closedReason ?? null,
+        input.closedNote ?? null,
+        input.archiveRevisitDate ?? null,
+        input.archiveReason ?? null,
+        row.lead_id,
+      ]
+    );
+
     await client.query("COMMIT");
-    return { completedFollowUp: completed.rows[0], nextFollowUp: next };
+    return {
+      completedFollowUp: mapFollowUpRow(completed.rows[0] as Record<string, unknown>),
+      nextFollowUp: next
+        ? mapFollowUpRow(next as Record<string, unknown>)
+        : null,
+      lead: mapLeadRow(updatedLead.rows[0] as Record<string, unknown>),
+    };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

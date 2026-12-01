@@ -1,10 +1,21 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { Lead, FollowUpType } from '@shared/types';
-import { X, Calendar, Clock, AlertTriangle, Check } from 'lucide-react';
+import { Calendar, AlertTriangle } from 'lucide-react';
 import { canSnoozeFollowUp } from '@shared/domain';
 import { NonWorkingDayPrompt } from './NonWorkingDayPrompt';
 import { userSelectLabel } from './OnLeaveBadge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 
 interface ScheduleFollowUpModalProps {
   isOpen: boolean;
@@ -37,9 +48,7 @@ export const ScheduleFollowUpModal: React.FC<ScheduleFollowUpModalProps> = ({
   const [snoozeReason, setSnoozeReason] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
-  if (!isOpen || !lead) return null;
-
-  const existingPending = getLeadPendingFollowUp(lead.id);
+  const existingPending = lead ? getLeadPendingFollowUp(lead.id) : null;
   const isRescheduling = !!existingPending;
   const currentSnoozeCount = existingPending ? existingPending.snoozeCount : 0;
   const willBeFourthSnooze = currentSnoozeCount >= 3;
@@ -60,6 +69,7 @@ export const ScheduleFollowUpModal: React.FC<ScheduleFollowUpModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!lead) return;
     setErrorMsg('');
 
     if (!followUpDate) {
@@ -97,178 +107,175 @@ export const ScheduleFollowUpModal: React.FC<ScheduleFollowUpModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-      <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        <div className="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Calendar className="w-5 h-5 text-amber-400" />
-            <div>
-              <h2 className="font-bold text-base leading-tight">
-                {isRescheduling ? 'Reschedule Follow-up' : 'Schedule Next Step'}
-              </h2>
-              <p className="text-[11px] text-slate-400">{lead.companyName}</p>
+    <Sheet open={isOpen && !!lead} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <SheetContent
+        side="right"
+        className="w-full gap-0 p-0 sm:max-w-lg"
+        showCloseButton
+      >
+        <SheetHeader className="border-b border-border bg-muted/40 px-5 py-4 text-left">
+          <div className="flex items-start gap-3 pr-8">
+            <div className="mt-0.5 flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <Calendar className="size-4" />
+            </div>
+            <div className="min-w-0 space-y-1">
+              <SheetTitle>
+                {isRescheduling ? 'Reschedule follow-up' : 'Schedule next step'}
+              </SheetTitle>
+              <SheetDescription className="truncate">
+                {lead?.companyName}
+              </SheetDescription>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-800 transition cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+        </SheetHeader>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          {errorMsg && (
-            <div className="bg-rose-50 border border-rose-300 text-rose-800 text-xs p-3 rounded-lg flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
-
-          {willBeFourthSnooze && (
-            <div className="bg-amber-50 border border-amber-300 text-amber-900 text-xs p-3 rounded-lg">
-              <div className="font-bold flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4 text-amber-600" />
-                <span>4th Postponement Rule: Reason Required</span>
+        <form
+          onSubmit={handleSubmit}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+            {errorMsg && (
+              <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+                <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                <span>{errorMsg}</span>
               </div>
-              <p className="text-[11px] text-amber-800 mt-1">
-                Firm discipline policy permits 3 snoozes. For the 4th postponement, a formal reason must be entered.
-              </p>
-            </div>
-          )}
+            )}
 
-          {/* Quick Date Chips */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Quick Pick Date:
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              {quickChips.map((chip) => {
-                const targetD = getDateFromDays(chip.days);
-                return (
-                  <button
-                    key={chip.label}
-                    type="button"
-                    onClick={() => setFollowUpDate(targetD)}
-                    className={`text-xs px-2.5 py-1 rounded-md font-medium border transition cursor-pointer ${
-                      followUpDate === targetD
-                        ? 'bg-amber-600 text-white border-amber-600'
-                        : 'bg-white text-slate-700 border-slate-300 hover:bg-amber-50'
-                    }`}
-                  >
-                    {chip.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+            {willBeFourthSnooze && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-950">
+                <div className="flex items-center gap-1.5 font-semibold">
+                  <AlertTriangle className="size-3.5 text-amber-600" />
+                  4th postponement — reason required
+                </div>
+                <p className="mt-1 text-[11px] text-amber-800">
+                  Firm policy allows 3 snoozes. The 4th needs a formal reason.
+                </p>
+              </div>
+            )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Due Date *
-              </label>
-              <input
-                type="date"
+            <div className="space-y-2">
+              <Label className="text-xs text-muted-foreground">Quick pick</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {quickChips.map((chip) => {
+                  const targetD = getDateFromDays(chip.days);
+                  const active = followUpDate === targetD;
+                  return (
+                    <Button
+                      key={chip.label}
+                      type="button"
+                      size="sm"
+                      variant={active ? 'default' : 'outline'}
+                      className="h-7 text-xs"
+                      onClick={() => setFollowUpDate(targetD)}
+                    >
+                      {chip.label}
+                    </Button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="fu-date" className="text-xs">Due date *</Label>
+                <Input
+                  id="fu-date"
+                  type="date"
+                  required
+                  value={followUpDate}
+                  onChange={(e) => setFollowUpDate(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="fu-type" className="text-xs">Type</Label>
+                <select
+                  id="fu-type"
+                  value={followUpType}
+                  onChange={(e) => setFollowUpType(e.target.value as FollowUpType)}
+                  className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  <option value="Call">Call</option>
+                  <option value="WhatsApp">WhatsApp</option>
+                  <option value="Meeting">Meeting (In person)</option>
+                  <option value="Send proposal">Send Proposal</option>
+                  <option value="Collect documents">Collect Documents</option>
+                  <option value="Email">Email</option>
+                </select>
+              </div>
+            </div>
+
+            {lead && (
+              <NonWorkingDayPrompt
+                selectedDate={followUpDate}
+                workingDays={settings.workingDays}
+                holidays={settings.holidays}
+                onDateChange={setFollowUpDate}
+              />
+            )}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="fu-purpose" className="text-xs">Purpose / agenda *</Label>
+              <Input
+                id="fu-purpose"
                 required
-                value={followUpDate}
-                onChange={(e) => setFollowUpDate(e.target.value)}
-                className="w-full text-xs p-2 border border-slate-300 rounded bg-white focus:ring-1 focus:ring-amber-500"
+                placeholder="e.g. Discuss GST turnover and schedule audit"
+                value={followUpPurpose}
+                onChange={(e) => setFollowUpPurpose(e.target.value)}
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Follow-up Type
-              </label>
+            <div className="space-y-1.5">
+              <Label htmlFor="fu-assignee" className="text-xs">
+                Assigned consultant
+              </Label>
+              <p className="text-[11px] text-muted-foreground">
+                Lead ownership stays unchanged.
+              </p>
               <select
-                value={followUpType}
-                onChange={(e) => setFollowUpType(e.target.value as FollowUpType)}
-                className="w-full text-xs p-2 border border-slate-300 rounded bg-white focus:ring-1 focus:ring-amber-500"
+                id="fu-assignee"
+                value={assignedToId}
+                onChange={(e) => setAssignedToId(e.target.value)}
+                className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
               >
-                <option value="Call">Call</option>
-                <option value="WhatsApp">WhatsApp</option>
-                <option value="Meeting">Meeting (In person)</option>
-                <option value="Send proposal">Send Proposal</option>
-                <option value="Collect documents">Collect Documents</option>
-                <option value="Email">Email</option>
+                {users
+                  .filter((u) => u.active)
+                  .map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {userSelectLabel(
+                        u,
+                        simulatedDate,
+                        lead && u.id === lead.ownerId ? ' (Lead Owner)' : ''
+                      )}
+                    </option>
+                  ))}
               </select>
             </div>
+
+            {willBeFourthSnooze && (
+              <div className="space-y-1.5">
+                <Label htmlFor="fu-snooze" className="text-xs text-amber-900">
+                  Reason for 4th postponement *
+                </Label>
+                <Input
+                  id="fu-snooze"
+                  required
+                  placeholder="e.g. Client traveling until 20 Oct"
+                  value={snoozeReason}
+                  onChange={(e) => setSnoozeReason(e.target.value)}
+                  className="border-amber-300"
+                />
+              </div>
+            )}
           </div>
 
-          <NonWorkingDayPrompt
-            selectedDate={followUpDate}
-            workingDays={settings.workingDays}
-            holidays={settings.holidays}
-            onDateChange={setFollowUpDate}
-          />
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Purpose / Agenda *
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="e.g. Call to discuss GST turnover details and schedule audit"
-              value={followUpPurpose}
-              onChange={(e) => setFollowUpPurpose(e.target.value)}
-              className="w-full text-xs p-2 border border-slate-300 rounded bg-white focus:ring-1 focus:ring-amber-500"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Assigned Consultant (Rule GR-02: Lead ownership stays unchanged)
-            </label>
-            <select
-              value={assignedToId}
-              onChange={(e) => setAssignedToId(e.target.value)}
-              className="w-full text-xs p-2 border border-slate-300 rounded bg-white focus:ring-1 focus:ring-amber-500"
-            >
-              {users
-                .filter((u) => u.active)
-                .map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {userSelectLabel(u, simulatedDate, u.id === lead.ownerId ? ' (Lead Owner)' : '')}
-                  </option>
-                ))}
-            </select>
-          </div>
-
-          {willBeFourthSnooze && (
-            <div>
-              <label className="block text-xs font-semibold text-amber-900 mb-1">
-                Mandatory Reason for 4th Postponement *
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. Client traveling abroad until 20th Oct, requested delay"
-                value={snoozeReason}
-                onChange={(e) => setSnoozeReason(e.target.value)}
-                className="w-full text-xs p-2 border border-amber-300 rounded bg-white focus:ring-1 focus:ring-amber-500"
-              />
-            </div>
-          )}
-
-          <div className="pt-3 border-t border-slate-200 flex items-center justify-between">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
-            >
+          <SheetFooter className="border-t border-border bg-muted/20 sm:flex-row sm:justify-end">
+            <Button type="button" variant="outline" onClick={onClose}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-bold rounded-lg text-xs shadow-md transition cursor-pointer"
-            >
-              Save Follow-up
-            </button>
-          </div>
+            </Button>
+            <Button type="submit">Save follow-up</Button>
+          </SheetFooter>
         </form>
-      </div>
-    </div>
+      </SheetContent>
+    </Sheet>
   );
 };

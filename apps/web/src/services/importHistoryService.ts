@@ -1,20 +1,26 @@
 import { ImportHistoryRecord } from '@shared/types';
-import { getItemAsync, setItemAsync } from './storageHelper';
-
-const IMPORT_HISTORY_KEY = 'ssa_import_history_v1';
+import { apiFetch } from './apiClient';
 
 export async function getImportHistory(): Promise<ImportHistoryRecord[]> {
-  return getItemAsync<ImportHistoryRecord[]>(IMPORT_HISTORY_KEY, []);
+  return apiFetch<ImportHistoryRecord[]>('/api/import-history');
 }
 
-export async function addImportHistory(record: ImportHistoryRecord): Promise<ImportHistoryRecord[]> {
-  const history = await getImportHistory();
-  const updated = [record, ...history];
-  await setItemAsync(IMPORT_HISTORY_KEY, updated);
-  return updated;
+export async function addImportHistory(
+  record: ImportHistoryRecord
+): Promise<ImportHistoryRecord[]> {
+  await apiFetch<ImportHistoryRecord>('/api/import-history', {
+    method: 'POST',
+    body: JSON.stringify({
+      fileName: record.fileName,
+      fileHash: record.fileHash,
+      importedCount: record.importedCount,
+      skippedCount: record.skippedCount,
+      errorCount: record.errorCount,
+    }),
+  });
+  return getImportHistory();
 }
 
 export async function resetImportHistory(): Promise<ImportHistoryRecord[]> {
-  await setItemAsync<ImportHistoryRecord[]>(IMPORT_HISTORY_KEY, []);
-  return [];
+  return getImportHistory();
 }

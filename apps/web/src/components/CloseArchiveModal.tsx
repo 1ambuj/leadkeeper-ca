@@ -89,10 +89,10 @@ export const CloseArchiveModal: React.FC<CloseArchiveModalProps> = ({
             <div>
               <h2 className="font-bold text-base leading-tight">
                 {mode === 'close'
-                  ? 'Close Lead (Rule GR-07)'
+                  ? 'Close lead'
                   : mode === 'archive'
                   ? 'Archive Lead (Rule BR-10)'
-                  : 'Reopen Lead (Rule GR-07)'}
+                  : 'Reopen lead'}
               </h2>
               <p className="text-[11px] text-slate-400">{lead.companyName}</p>
             </div>
@@ -190,7 +190,7 @@ export const CloseArchiveModal: React.FC<CloseArchiveModalProps> = ({
           {mode === 'reopen' && (
             <>
               <p className="text-slate-600">
-                Reopening restores the lead to active status. Under Rule GR-01, you must schedule a new pending follow-up.
+                Reopening restores the lead to active status. Every open lead needs a next step — schedule a pending follow-up.
               </p>
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
@@ -207,7 +207,7 @@ export const CloseArchiveModal: React.FC<CloseArchiveModalProps> = ({
               </div>
               <div className="bg-amber-50 border border-amber-300 rounded-lg p-3 space-y-2">
                 <span className="font-bold text-slate-900 block">
-                  Mandatory New Follow-up (Rule GR-01)
+                  Mandatory new follow-up
                 </span>
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-700 mb-0.5">

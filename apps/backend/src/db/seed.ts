@@ -161,6 +161,9 @@ const LEADS: Array<{
   closedNote?: string;
   archiveRevisitDate?: string;
   archiveReason?: string;
+  estimatedFeePaise?: number;
+  expectedCloseDate?: string;
+  statutoryDeadline?: string;
 }> = [
   {
     key: 'lead-1',
@@ -180,6 +183,8 @@ const LEADS: Array<{
     createdAt: '2026-10-02T10:00:00.000Z',
     lastActivityAt: '2026-10-08T15:30:00.000Z',
     consecutiveNoAnswers: 0,
+    estimatedFeePaise: 3_50_000_00,
+    expectedCloseDate: '2026-11-15',
   },
   {
     key: 'lead-2',
@@ -198,6 +203,9 @@ const LEADS: Array<{
     createdAt: '2026-09-28T09:30:00.000Z',
     lastActivityAt: '2026-10-01T11:00:00.000Z',
     consecutiveNoAnswers: 1,
+    estimatedFeePaise: 1_80_000_00,
+    expectedCloseDate: '2026-10-30',
+    statutoryDeadline: 'SEED_DEADLINE_3D',
   },
   {
     key: 'lead-3',
@@ -216,6 +224,8 @@ const LEADS: Array<{
     createdAt: '2026-10-08T14:00:00.000Z',
     lastActivityAt: '2026-10-08T14:00:00.000Z',
     consecutiveNoAnswers: 0,
+    estimatedFeePaise: 2_25_000_00,
+    expectedCloseDate: '2026-11-30',
   },
   {
     key: 'lead-4',
@@ -234,6 +244,8 @@ const LEADS: Array<{
     createdAt: '2026-09-25T11:00:00.000Z',
     lastActivityAt: '2026-10-07T16:00:00.000Z',
     consecutiveNoAnswers: 0,
+    estimatedFeePaise: 95_000_00,
+    expectedCloseDate: '2026-11-10',
   },
   {
     key: 'lead-5',
@@ -253,6 +265,9 @@ const LEADS: Array<{
     createdAt: '2026-09-29T10:15:00.000Z',
     lastActivityAt: '2026-09-30T10:15:00.000Z',
     consecutiveNoAnswers: 2,
+    estimatedFeePaise: 4_00_000_00,
+    expectedCloseDate: '2026-10-25',
+    statutoryDeadline: 'SEED_DEADLINE_6D',
   },
   {
     key: 'lead-6',
@@ -271,6 +286,8 @@ const LEADS: Array<{
     createdAt: '2026-09-20T12:00:00.000Z',
     lastActivityAt: '2026-10-08T10:00:00.000Z',
     consecutiveNoAnswers: 0,
+    estimatedFeePaise: 5_50_000_00,
+    expectedCloseDate: '2026-11-05',
   },
   {
     key: 'lead-7',
@@ -290,6 +307,8 @@ const LEADS: Array<{
     createdAt: '2026-10-05T09:00:00.000Z',
     lastActivityAt: '2026-10-09T08:30:00.000Z',
     consecutiveNoAnswers: 0,
+    estimatedFeePaise: 7_50_000_00,
+    expectedCloseDate: '2026-12-15',
   },
   {
     key: 'lead-8',
@@ -308,6 +327,8 @@ const LEADS: Array<{
     createdAt: '2026-10-07T15:00:00.000Z',
     lastActivityAt: '2026-10-07T15:00:00.000Z',
     consecutiveNoAnswers: 0,
+    estimatedFeePaise: 45_000_00,
+    expectedCloseDate: '2026-11-20',
   },
   {
     key: 'lead-9',
@@ -326,6 +347,8 @@ const LEADS: Array<{
     createdAt: '2026-09-18T10:00:00.000Z',
     lastActivityAt: '2026-10-03T11:00:00.000Z',
     consecutiveNoAnswers: 0,
+    estimatedFeePaise: 2_80_000_00,
+    expectedCloseDate: '2026-11-01',
   },
   {
     key: 'lead-10',
@@ -346,6 +369,8 @@ const LEADS: Array<{
     consecutiveNoAnswers: 0,
     archiveRevisitDate: '2026-10-10',
     archiveReason: 'Client requested to re-engage after Q2 board meeting in October.',
+    estimatedFeePaise: 1_20_000_00,
+    expectedCloseDate: '2026-10-20',
   },
   {
     key: 'lead-11',
@@ -364,6 +389,8 @@ const LEADS: Array<{
     createdAt: '2026-08-25T10:00:00.000Z',
     lastActivityAt: '2026-08-28T12:00:00.000Z',
     consecutiveNoAnswers: 0,
+    estimatedFeePaise: 6_00_000_00,
+    expectedCloseDate: '2026-12-01',
   },
   {
     key: 'lead-12',
@@ -382,6 +409,8 @@ const LEADS: Array<{
     createdAt: '2026-10-04T12:00:00.000Z',
     lastActivityAt: '2026-10-08T16:00:00.000Z',
     consecutiveNoAnswers: 0,
+    estimatedFeePaise: 1_50_000_00,
+    expectedCloseDate: '2026-11-25',
   },
   {
     key: 'lead-13',
@@ -401,6 +430,8 @@ const LEADS: Array<{
     createdAt: '2026-09-01T10:00:00.000Z',
     lastActivityAt: '2026-10-05T14:00:00.000Z',
     consecutiveNoAnswers: 0,
+    estimatedFeePaise: 9_00_000_00,
+    expectedCloseDate: '2026-10-05',
   },
   {
     key: 'lead-14',
@@ -422,6 +453,8 @@ const LEADS: Array<{
     closedReason: 'Price',
     closedNote:
       'Client expected retainer at ₹2,500/month which is below firm minimum of ₹6,000.',
+    estimatedFeePaise: 30_000_00,
+    expectedCloseDate: '2026-09-30',
   },
   {
     key: 'lead-15',
@@ -441,6 +474,8 @@ const LEADS: Array<{
     createdAt: '2026-10-03T11:00:00.000Z',
     lastActivityAt: '2026-10-09T09:00:00.000Z',
     consecutiveNoAnswers: 0,
+    estimatedFeePaise: 4_75_000_00,
+    expectedCloseDate: '2026-11-18',
   },
 ];
 
@@ -700,6 +735,16 @@ async function seed(): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+
+    await client.query(
+      `INSERT INTO firms (id, name, short_name, active)
+       VALUES ('00000000-0000-4000-8000-0000000000f1', 'SSA Chartered Accountants', 'SSA', TRUE)
+       ON CONFLICT (id) DO UPDATE SET
+         name = EXCLUDED.name,
+         short_name = EXCLUDED.short_name,
+         active = TRUE`
+    );
+
     await seedLookups(client);
 
     const passwordHash = await hashPassword(SEED_PASSWORD);
@@ -757,14 +802,28 @@ async function seed(): Promise<void> {
       ]);
     }
 
+    const ymdPlusDays = (days: number): string => {
+      const d = new Date();
+      d.setHours(12, 0, 0, 0);
+      d.setDate(d.getDate() + days);
+      return d.toISOString().slice(0, 10);
+    };
+    const resolveStatutory = (raw?: string): string | null => {
+      if (!raw) return null;
+      if (raw === 'SEED_DEADLINE_3D') return ymdPlusDays(3);
+      if (raw === 'SEED_DEADLINE_6D') return ymdPlusDays(6);
+      return raw;
+    };
+
     for (const l of LEADS) {
       await client.query(
         `INSERT INTO leads (
            id, company_name, contact_person, mobile, email, pan, city, source, referred_by,
            services, priority, status, owner_id, created_by_id, created_at, last_activity_at,
-           consecutive_no_answers, closed_reason, closed_note, archive_revisit_date, archive_reason
+           consecutive_no_answers, closed_reason, closed_note, archive_revisit_date, archive_reason,
+           estimated_fee_paise, expected_close_date, statutory_deadline
          ) VALUES (
-           $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21
+           $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24
          )
          ON CONFLICT (id) DO UPDATE SET
            company_name = EXCLUDED.company_name,
@@ -784,7 +843,10 @@ async function seed(): Promise<void> {
            closed_reason = EXCLUDED.closed_reason,
            closed_note = EXCLUDED.closed_note,
            archive_revisit_date = EXCLUDED.archive_revisit_date,
-           archive_reason = EXCLUDED.archive_reason`,
+           archive_reason = EXCLUDED.archive_reason,
+           estimated_fee_paise = EXCLUDED.estimated_fee_paise,
+           expected_close_date = EXCLUDED.expected_close_date,
+           statutory_deadline = EXCLUDED.statutory_deadline`,
         [
           SEED_IDS.leads[l.key],
           l.companyName,
@@ -807,6 +869,197 @@ async function seed(): Promise<void> {
           l.closedNote ?? null,
           l.archiveRevisitDate ?? null,
           l.archiveReason ?? null,
+          l.estimatedFeePaise ?? null,
+          l.expectedCloseDate ?? null,
+          resolveStatutory(l.statutoryDeadline),
+        ]
+      );
+    }
+
+    // Rich stage history for converted / closed / active pipeline (last ~3 months).
+    // Append-only table: stable ids + ON CONFLICT DO NOTHING for idempotent re-seed.
+    type HistRow = {
+      id: string;
+      lead: LeadKey;
+      from: string | null;
+      to: string;
+      at: string;
+      by: UserKey;
+    };
+    const STAGE_HISTORY: HistRow[] = [
+      {
+        id: '00000000-0000-4000-8000-000000004001',
+        lead: 'lead-13',
+        from: null,
+        to: 'New',
+        at: '2026-09-01T10:00:00.000Z',
+        by: 'u2',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000004002',
+        lead: 'lead-13',
+        from: 'New',
+        to: 'Consultation',
+        at: '2026-09-08T11:00:00.000Z',
+        by: 'u2',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000004003',
+        lead: 'lead-13',
+        from: 'Consultation',
+        to: 'Proposal pending',
+        at: '2026-09-18T12:00:00.000Z',
+        by: 'u2',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000004004',
+        lead: 'lead-13',
+        from: 'Proposal pending',
+        to: 'Proposal sent',
+        at: '2026-09-25T09:00:00.000Z',
+        by: 'u2',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000004005',
+        lead: 'lead-13',
+        from: 'Proposal sent',
+        to: 'Contract pending',
+        at: '2026-09-30T10:00:00.000Z',
+        by: 'u2',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000004006',
+        lead: 'lead-13',
+        from: 'Contract pending',
+        to: 'Converted',
+        at: '2026-10-05T14:00:00.000Z',
+        by: 'u2',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000004007',
+        lead: 'lead-14',
+        from: null,
+        to: 'New',
+        at: '2026-09-10T10:00:00.000Z',
+        by: 'u4',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000004008',
+        lead: 'lead-14',
+        from: 'New',
+        to: 'Consultation',
+        at: '2026-09-12T11:00:00.000Z',
+        by: 'u4',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000004009',
+        lead: 'lead-14',
+        from: 'Consultation',
+        to: 'Proposal sent',
+        at: '2026-09-18T10:00:00.000Z',
+        by: 'u4',
+      },
+      {
+        id: '00000000-0000-4000-8000-00000000400a',
+        lead: 'lead-14',
+        from: 'Proposal sent',
+        to: 'Closed',
+        at: '2026-09-22T11:00:00.000Z',
+        by: 'u4',
+      },
+      {
+        id: '00000000-0000-4000-8000-00000000400b',
+        lead: 'lead-1',
+        from: null,
+        to: 'New',
+        at: '2026-10-02T10:00:00.000Z',
+        by: 'u2',
+      },
+      {
+        id: '00000000-0000-4000-8000-00000000400c',
+        lead: 'lead-1',
+        from: 'New',
+        to: 'Consultation',
+        at: '2026-10-04T12:00:00.000Z',
+        by: 'u2',
+      },
+      {
+        id: '00000000-0000-4000-8000-00000000400d',
+        lead: 'lead-1',
+        from: 'Consultation',
+        to: 'Proposal pending',
+        at: '2026-10-08T15:30:00.000Z',
+        by: 'u2',
+      },
+      {
+        id: '00000000-0000-4000-8000-00000000400e',
+        lead: 'lead-6',
+        from: null,
+        to: 'New',
+        at: '2026-09-20T12:00:00.000Z',
+        by: 'u4',
+      },
+      {
+        id: '00000000-0000-4000-8000-00000000400f',
+        lead: 'lead-6',
+        from: 'New',
+        to: 'Consultation',
+        at: '2026-09-25T10:00:00.000Z',
+        by: 'u4',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000004010',
+        lead: 'lead-6',
+        from: 'Consultation',
+        to: 'Proposal sent',
+        at: '2026-10-01T11:00:00.000Z',
+        by: 'u4',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000004011',
+        lead: 'lead-6',
+        from: 'Proposal sent',
+        to: 'Contract pending',
+        at: '2026-10-08T10:00:00.000Z',
+        by: 'u4',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000004012',
+        lead: 'lead-10',
+        from: null,
+        to: 'New',
+        at: '2026-08-15T11:00:00.000Z',
+        by: 'u3',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000004013',
+        lead: 'lead-10',
+        from: 'New',
+        to: 'Consultation',
+        at: '2026-08-28T10:00:00.000Z',
+        by: 'u3',
+      },
+      {
+        id: '00000000-0000-4000-8000-000000004014',
+        lead: 'lead-10',
+        from: 'Consultation',
+        to: 'Archived',
+        at: '2026-09-10T11:00:00.000Z',
+        by: 'u3',
+      },
+    ];
+    for (const h of STAGE_HISTORY) {
+      await client.query(
+        `INSERT INTO lead_stage_history (id, lead_id, from_status, to_status, changed_by, changed_at, backfilled)
+         VALUES ($1, $2, $3, $4, $5, $6, FALSE)
+         ON CONFLICT (id) DO NOTHING`,
+        [
+          h.id,
+          SEED_IDS.leads[h.lead],
+          h.from,
+          h.to,
+          SEED_IDS.users[h.by],
+          h.at,
         ]
       );
     }
@@ -851,9 +1104,257 @@ async function seed(): Promise<void> {
       );
     }
 
+    // Services & prices (default firm from migration 015)
+    const DEFAULT_FIRM_ID = '00000000-0000-4000-8000-0000000000f1';
+    const SEED_SERVICES: Array<{
+      id: string;
+      name: string;
+      family: string;
+      billingType: string;
+      unit: string;
+      gst: number;
+      prices: Array<{ id: string; standard: number; minimum: number; from: string }>;
+    }> = [
+      {
+        id: '00000000-0000-4000-8000-000000003001',
+        name: 'GST Return',
+        family: 'Recurring',
+        billingType: 'Monthly',
+        unit: 'Return',
+        gst: 18,
+        prices: [
+          {
+            id: '00000000-0000-4000-8000-000000003101',
+            standard: 280_000,
+            minimum: 220_000,
+            from: '2025-04-01',
+          },
+          {
+            id: '00000000-0000-4000-8000-000000003102',
+            standard: 300_000,
+            minimum: 250_000,
+            from: '2026-04-01',
+          },
+        ],
+      },
+      {
+        id: '00000000-0000-4000-8000-000000003002',
+        name: 'ITR',
+        family: 'Annual',
+        billingType: 'Yearly',
+        unit: 'Return',
+        gst: 18,
+        prices: [
+          {
+            id: '00000000-0000-4000-8000-000000003103',
+            standard: 500_000,
+            minimum: 400_000,
+            from: '2026-04-01',
+          },
+        ],
+      },
+      {
+        id: '00000000-0000-4000-8000-000000003003',
+        name: 'Tax Audit',
+        family: 'Annual',
+        billingType: 'Yearly',
+        unit: 'Engagement',
+        gst: 18,
+        prices: [
+          {
+            id: '00000000-0000-4000-8000-000000003104',
+            standard: 2_500_000,
+            minimum: 2_000_000,
+            from: '2026-04-01',
+          },
+        ],
+      },
+      {
+        id: '00000000-0000-4000-8000-000000003004',
+        name: 'Statutory Audit',
+        family: 'Annual',
+        billingType: 'Yearly',
+        unit: 'Engagement',
+        gst: 18,
+        prices: [
+          {
+            id: '00000000-0000-4000-8000-000000003105',
+            standard: 9_000_000,
+            minimum: 7_500_000,
+            from: '2026-04-01',
+          },
+        ],
+      },
+      {
+        id: '00000000-0000-4000-8000-000000003005',
+        name: 'Company Incorporation',
+        family: 'One-time',
+        billingType: 'One-time',
+        unit: 'Job',
+        gst: 18,
+        prices: [
+          {
+            id: '00000000-0000-4000-8000-000000003106',
+            standard: 1_500_000,
+            minimum: 1_200_000,
+            from: '2026-04-01',
+          },
+        ],
+      },
+      {
+        id: '00000000-0000-4000-8000-000000003006',
+        name: 'ROC Filing',
+        family: 'Annual',
+        billingType: 'Yearly',
+        unit: 'Filing',
+        gst: 18,
+        prices: [
+          {
+            id: '00000000-0000-4000-8000-000000003107',
+            standard: 800_000,
+            minimum: 650_000,
+            from: '2026-04-01',
+          },
+        ],
+      },
+      {
+        id: '00000000-0000-4000-8000-000000003007',
+        name: 'Bookkeeping',
+        family: 'Recurring',
+        billingType: 'Monthly',
+        unit: 'Month',
+        gst: 18,
+        prices: [
+          {
+            id: '00000000-0000-4000-8000-000000003108',
+            standard: 1_200_000,
+            minimum: 1_000_000,
+            from: '2026-04-01',
+          },
+        ],
+      },
+      {
+        id: '00000000-0000-4000-8000-000000003008',
+        name: 'Payroll',
+        family: 'Recurring',
+        billingType: 'Monthly',
+        unit: 'Month',
+        gst: 18,
+        prices: [
+          {
+            id: '00000000-0000-4000-8000-000000003109',
+            standard: 750_000,
+            minimum: 600_000,
+            from: '2026-04-01',
+          },
+        ],
+      },
+    ];
+
+    for (const svc of SEED_SERVICES) {
+      await client.query(
+        `INSERT INTO services (
+           id, firm_id, name, family, billing_type, unit, gst_rate_percent, requires_acceptance_check, active
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,FALSE,TRUE)
+         ON CONFLICT (id) DO UPDATE SET
+           name = EXCLUDED.name,
+           family = EXCLUDED.family,
+           billing_type = EXCLUDED.billing_type,
+           unit = EXCLUDED.unit,
+           gst_rate_percent = EXCLUDED.gst_rate_percent,
+           active = EXCLUDED.active`,
+        [svc.id, DEFAULT_FIRM_ID, svc.name, svc.family, svc.billingType, svc.unit, svc.gst]
+      );
+      for (const price of svc.prices) {
+        await client.query(
+          `INSERT INTO service_prices (
+             id, firm_id, service_id, standard_paise, minimum_paise, effective_from, created_by
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7)
+           ON CONFLICT (service_id, effective_from) DO NOTHING`,
+          [
+            price.id,
+            DEFAULT_FIRM_ID,
+            svc.id,
+            price.standard,
+            price.minimum,
+            price.from,
+            SEED_IDS.users.u1,
+          ]
+        );
+      }
+    }
+
+    // Monthly targets: this month + last month (firm + active consultants).
+    const monthFirst = (offsetMonths: number): string => {
+      const d = new Date();
+      d.setDate(1);
+      d.setMonth(d.getMonth() + offsetMonths);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+    };
+    const thisMonth = monthFirst(0);
+    const lastMonth = monthFirst(-1);
+    const targetMonths = [
+      {
+        month: thisMonth,
+        firm: { leads: 18, won: 4, value: 25_00_000_00 },
+        consultants: {
+          u2: { leads: 7, won: 2, value: 12_00_000_00 },
+          u3: { leads: 5, won: 1, value: 6_50_000_00 },
+          u4: { leads: 6, won: 1, value: 6_50_000_00 },
+        },
+      },
+      {
+        month: lastMonth,
+        firm: { leads: 15, won: 3, value: 18_00_000_00 },
+        consultants: {
+          u2: { leads: 6, won: 1, value: 8_00_000_00 },
+          u3: { leads: 4, won: 1, value: 5_00_000_00 },
+          u4: { leads: 5, won: 1, value: 5_00_000_00 },
+        },
+      },
+    ] as const;
+
+    for (const tm of targetMonths) {
+      await client.query(
+        `INSERT INTO targets (
+           firm_id, scope, user_id, month,
+           target_new_leads, target_won_count, target_won_value_paise
+         ) VALUES ($1,'firm',NULL,$2::date,$3,$4,$5)
+         ON CONFLICT (firm_id, month) WHERE scope = 'firm'
+         DO UPDATE SET
+           target_new_leads = EXCLUDED.target_new_leads,
+           target_won_count = EXCLUDED.target_won_count,
+           target_won_value_paise = EXCLUDED.target_won_value_paise,
+           updated_at = NOW()`,
+        [DEFAULT_FIRM_ID, tm.month, tm.firm.leads, tm.firm.won, tm.firm.value]
+      );
+      for (const [userKey, vals] of Object.entries(tm.consultants)) {
+        await client.query(
+          `INSERT INTO targets (
+             firm_id, scope, user_id, month,
+             target_new_leads, target_won_count, target_won_value_paise
+           ) VALUES ($1,'consultant',$2,$3::date,$4,$5,$6)
+           ON CONFLICT (firm_id, user_id, month) WHERE scope = 'consultant'
+           DO UPDATE SET
+             target_new_leads = EXCLUDED.target_new_leads,
+             target_won_count = EXCLUDED.target_won_count,
+             target_won_value_paise = EXCLUDED.target_won_value_paise,
+             updated_at = NOW()`,
+          [
+            DEFAULT_FIRM_ID,
+            SEED_IDS.users[userKey as UserKey],
+            tm.month,
+            vals.leads,
+            vals.won,
+            vals.value,
+          ]
+        );
+      }
+    }
+
     await client.query('COMMIT');
     console.log(
-      `Seed complete: ${USERS.length} users, ${LEADS.length} leads, ${FOLLOW_UPS.length} follow-ups.`
+      `Seed complete: ${USERS.length} users, ${LEADS.length} leads, ${FOLLOW_UPS.length} follow-ups, ${SEED_SERVICES.length} services, targets for ${thisMonth} & ${lastMonth}.`
     );
     console.log(`Dev login password for all seeded users: ${SEED_PASSWORD}`);
   } catch (err) {

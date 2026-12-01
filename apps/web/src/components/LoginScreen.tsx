@@ -72,10 +72,12 @@ export const LoginScreen: React.FC = () => {
           </Button>
         </form>
 
-        <p className="text-center text-[11px] text-muted-foreground">
-          Dev seed password: <code className="rounded bg-muted px-1">Welcome@SSA1</code>
-          {' '}(after <code className="rounded bg-muted px-1">npm run seed</code>)
-        </p>
+        {(import.meta.env.DEV || import.meta.env.VITE_DEV_TOOLS === 'true') && (
+          <p className="text-center text-[11px] text-muted-foreground">
+            Dev seed password: <code className="rounded bg-muted px-1">Welcome@SSA1</code>
+            {' '}(after <code className="rounded bg-muted px-1">npm run seed</code>)
+          </p>
+        )}
       </div>
     </div>
   );

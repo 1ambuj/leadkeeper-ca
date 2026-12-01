@@ -1,3 +1,6 @@
+import type { Consultation, LeadStatus } from "@shared/types";
+import { mapConsultationRow } from "../../jobs/mappers";
+import { changeLeadStatus } from "../../lib/changeLeadStatus";
 import { pool } from "../../db/pool";
 import type { VisibilityActor } from "../../lib/visibleLeads";
 import { getLeadById } from "../leads/leads.service";
@@ -26,7 +29,7 @@ const SNOOZE_LIMIT_WITHOUT_REASON = 3;
 export const getConsultationsByLeadId = async (
   leadId: string,
   viewer: VisibilityActor
-) => {
+): Promise<Consultation[] | null> => {
   const lead = await getLeadById(leadId, viewer);
   if (!lead) return null;
 
@@ -34,7 +37,7 @@ export const getConsultationsByLeadId = async (
     "SELECT * FROM consultations WHERE lead_id = $1 ORDER BY created_at DESC",
     [leadId]
   );
-  return result.rows;
+  return result.rows.map((row) => mapConsultationRow(row as Record<string, unknown>));
 };
 
 export const createConsultation = async (
@@ -75,11 +78,8 @@ export const createConsultation = async (
       ]
     );
 
-    const nextStatus = lead.status === "New" ? "Consultation" : lead.status;
-    await client.query(
-      "UPDATE leads SET status = $1, last_activity_at = NOW() WHERE id = $2",
-      [nextStatus, leadId]
-    );
+    const nextStatus = (lead.status === "New" ? "Consultation" : lead.status) as LeadStatus;
+    await changeLeadStatus(client, leadId, nextStatus, actor.id);
 
     const followUpType = input.nextFollowUpType ?? (input.mode === "Call" ? "Call" : "Meeting");
     const pending = await client.query(
@@ -116,7 +116,7 @@ export const createConsultation = async (
     }
 
     await client.query("COMMIT");
-    return consultation.rows[0];
+    return mapConsultationRow(consultation.rows[0] as Record<string, unknown>);
   } catch (error) {
     try {
       await client.query("ROLLBACK");

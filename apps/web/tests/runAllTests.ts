@@ -9,6 +9,9 @@ import './leadAccess.test';
 import './importExport.test';
 import './reminderDigest.test';
 import './sidebarNav.test';
+import './uiDisplay.test';
+import './encodingUtf8.test';
+import './dashboardUi.test';
 
 async function main() {
   console.log('===============================================================');

@@ -18,7 +18,7 @@ ca-presales-tracker/
 
 | Folder | Purpose |
 |---|---|
-| `apps/web` | Browser UI (localStorage for now) |
+| `apps/web` | Browser UI (product data via Postgres API; theme/sim clock may use localStorage) |
 | `apps/backend` | REST API, migrations, seed |
 | `packages/shared` | Pure TypeScript rules/types used by both apps |
 | `docs` | Specs — not runtime code |

@@ -77,6 +77,16 @@ describe('protected API mounts', () => {
       '/api/leads/:leadId/consultations',
       '/api/leads',
       '/api/follow-ups',
+      '/api/jobs',
+      '/api/notifications',
+      '/api/settings',
+      '/api/notes',
+      '/api/activity-logs',
+      '/api/email-outbox',
+      '/api/import-history',
+      '/api/services',
+      '/api/targets',
+      '/api/dashboard',
     ]);
     for (const mount of PROTECTED_API_MOUNTS) {
       assert.ok(mount.startsWith('/api/'));

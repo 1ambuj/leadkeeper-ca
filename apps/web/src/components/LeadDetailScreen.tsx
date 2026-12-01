@@ -25,9 +25,10 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { canEditLead } from '@shared/domain';
+import { buildClientWhatsAppMessage, canEditLead, formatRupees, rupeesStringToPaise } from '@shared/domain';
 import { formatIST, formatISTDateOnly } from '@shared/utils/dateUtils';
 import { OnLeaveBadge, userSelectLabel } from './OnLeaveBadge';
+import { PriorityLabel } from './PriorityLabel';
 
 interface LeadDetailScreenProps {
   leadId: string;
@@ -57,6 +58,7 @@ export const LeadDetailScreen: React.FC<LeadDetailScreenProps> = ({
     getLeadActivities,
     addNote,
     updateLeadPriority,
+    updateLeadPipeline,
     reassignFollowUp,
     snoozeFollowUp,
     isLeadStale,
@@ -66,6 +68,12 @@ export const LeadDetailScreen: React.FC<LeadDetailScreenProps> = ({
   const [newNoteText, setNewNoteText] = useState('');
   const [reassignUserId, setReassignUserId] = useState('');
   const [showReassignDropdown, setShowReassignDropdown] = useState(false);
+  const [editingPipeline, setEditingPipeline] = useState(false);
+  const [feeRupeesDraft, setFeeRupeesDraft] = useState('');
+  const [closeDateDraft, setCloseDateDraft] = useState('');
+  const [deadlineDraft, setDeadlineDraft] = useState('');
+  const [pipelineError, setPipelineError] = useState('');
+  const [pipelineSaving, setPipelineSaving] = useState(false);
 
   // Change owner modal state (Admin only)
   const [showChangeOwnerModal, setShowChangeOwnerModal] = useState(false);
@@ -118,7 +126,12 @@ export const LeadDetailScreen: React.FC<LeadDetailScreenProps> = ({
   };
 
   const whatsappMessage = encodeURIComponent(
-    `Hello ${lead.contactPerson}, this is ${currentUser.shortName} from SSA & Associates Chartered Accountants regarding your ${lead.services[0]} requirement.`
+    buildClientWhatsAppMessage({
+      contactPerson: lead.contactPerson,
+      consultantShortName: currentUser.shortName,
+      serviceHint: lead.services[0],
+      purpose: pendingFu?.purpose,
+    })
   );
 
   return (
@@ -186,7 +199,7 @@ export const LeadDetailScreen: React.FC<LeadDetailScreenProps> = ({
               className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-bold transition flex items-center gap-1 shadow-xs cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>Reopen Lead (Rule GR-07)</span>
+              <span>Reopen lead</span>
             </button>
           )}
         </div>
@@ -217,7 +230,7 @@ export const LeadDetailScreen: React.FC<LeadDetailScreenProps> = ({
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    {p === 'Hot' ? '?? Hot' : p === 'Warm' ? '? Warm' : '?? Cold'}
+                    <PriorityLabel priority={p} />
                   </button>
                 ))}
               </div>
@@ -229,7 +242,7 @@ export const LeadDetailScreen: React.FC<LeadDetailScreenProps> = ({
 
               {isStale && (
                 <span className="text-xs font-bold px-2.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
-                  ?? Stale Lead (No activity within SLA)
+                  Stale lead (no activity within SLA)
                 </span>
               )}
             </div>
@@ -239,11 +252,11 @@ export const LeadDetailScreen: React.FC<LeadDetailScreenProps> = ({
                 <User className="w-3.5 h-3.5 text-slate-400" />
                 {lead.contactPerson}
               </span>
-              <span>�</span>
+              <span>·</span>
               <span>{lead.city}</span>
               {lead.pan && (
                 <>
-                  <span>�</span>
+                  <span>·</span>
                   <span className="font-mono bg-slate-50 px-1.5 py-0.5 rounded border border-slate-200">
                     PAN: {lead.pan}
                   </span>
@@ -251,7 +264,7 @@ export const LeadDetailScreen: React.FC<LeadDetailScreenProps> = ({
               )}
               {lead.email && (
                 <>
-                  <span>�</span>
+                  <span>·</span>
                   <span>{lead.email}</span>
                 </>
               )}
@@ -269,12 +282,154 @@ export const LeadDetailScreen: React.FC<LeadDetailScreenProps> = ({
                 </span>
               ))}
             </div>
+
+            {/* Pipeline fee / dates */}
+            <div className="mt-4 pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <h3 className="text-xs font-bold text-slate-800">Pipeline details</h3>
+                {!isReadOnly && !editingPipeline && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFeeRupeesDraft(
+                        lead.estimatedFeePaise != null
+                          ? (lead.estimatedFeePaise / 100).toFixed(2)
+                          : ''
+                      );
+                      setCloseDateDraft(lead.expectedCloseDate ?? '');
+                      setDeadlineDraft(lead.statutoryDeadline ?? '');
+                      setPipelineError('');
+                      setEditingPipeline(true);
+                    }}
+                    className="text-[11px] font-semibold text-amber-700 hover:text-amber-800 underline cursor-pointer"
+                  >
+                    Edit
+                  </button>
+                )}
+              </div>
+              {editingPipeline ? (
+                <div className="space-y-2">
+                  {pipelineError && (
+                    <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded px-2 py-1">
+                      {pipelineError}
+                    </p>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                        Estimated fee (₹)
+                      </label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={feeRupeesDraft}
+                        onChange={(e) => setFeeRupeesDraft(e.target.value)}
+                        className="w-full text-xs px-2 py-1.5 border border-slate-300 rounded"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                        Expected close
+                      </label>
+                      <input
+                        type="date"
+                        value={closeDateDraft}
+                        onChange={(e) => setCloseDateDraft(e.target.value)}
+                        className="w-full text-xs px-2 py-1.5 border border-slate-300 rounded"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-600 mb-0.5">
+                        Statutory deadline
+                      </label>
+                      <input
+                        type="date"
+                        value={deadlineDraft}
+                        onChange={(e) => setDeadlineDraft(e.target.value)}
+                        className="w-full text-xs px-2 py-1.5 border border-slate-300 rounded"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={pipelineSaving}
+                      onClick={async () => {
+                        setPipelineError('');
+                        let estimatedFeePaise: number | null = null;
+                        if (feeRupeesDraft.trim()) {
+                          const paise = rupeesStringToPaise(feeRupeesDraft);
+                          if (paise === null) {
+                            setPipelineError('Enter a valid rupee amount (e.g. 25000 or 1234.56).');
+                            return;
+                          }
+                          estimatedFeePaise = paise;
+                        }
+                        setPipelineSaving(true);
+                        const res = await updateLeadPipeline(lead.id, {
+                          estimatedFeePaise,
+                          expectedCloseDate: closeDateDraft || null,
+                          statutoryDeadline: deadlineDraft || null,
+                        });
+                        setPipelineSaving(false);
+                        if (!res.success) {
+                          setPipelineError(res.error || 'Save failed.');
+                          return;
+                        }
+                        setEditingPipeline(false);
+                      }}
+                      className="px-3 py-1.5 text-xs font-bold bg-amber-500 hover:bg-amber-600 text-slate-950 rounded cursor-pointer disabled:opacity-60"
+                    >
+                      {pipelineSaving ? 'Saving…' : 'Save'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingPipeline(false)}
+                      className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                  <div>
+                    <span className="text-[10px] text-slate-400 block">Estimated fee</span>
+                    <span className="font-semibold text-slate-800">
+                      {lead.estimatedFeePaise != null
+                        ? formatRupees(lead.estimatedFeePaise)
+                        : '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-slate-400 block">Expected close</span>
+                    <span className="font-semibold text-slate-800">
+                      {lead.expectedCloseDate
+                        ? formatISTDateOnly(lead.expectedCloseDate)
+                        : '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-slate-400 block">Statutory deadline</span>
+                    <span
+                      className={`font-semibold ${
+                        lead.statutoryDeadline ? 'text-rose-800' : 'text-slate-800'
+                      }`}
+                    >
+                      {lead.statutoryDeadline
+                        ? formatISTDateOnly(lead.statutoryDeadline)
+                        : '—'}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Quick Contact & Owner Info */}
           <div className="flex flex-col sm:items-end gap-2 shrink-0">
             <div className="text-left sm:text-right text-xs">
-              <span className="text-slate-400 block text-[11px]">Lead Owner (GR-02)</span>
+              <span className="text-slate-400 block text-[11px]">Lead owner</span>
               <div className="flex items-center gap-1.5 justify-start sm:justify-end flex-wrap">
                 <span className="font-bold text-slate-800">{owner?.name}</span>
                 <OnLeaveBadge user={owner} date={simulatedDate} />
@@ -324,7 +479,7 @@ export const LeadDetailScreen: React.FC<LeadDetailScreenProps> = ({
         <div className="mt-4 pt-3 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between flex-wrap gap-2">
           <div>
             <span>Source: <strong>{lead.source}</strong> {lead.referredBy ? `(Referred by: ${lead.referredBy})` : ''}</span>
-            <span className="mx-2">�</span>
+            <span className="mx-2">·</span>
             <span>Created on: {formatISTDateOnly(lead.createdAt)}</span>
           </div>
           <div>
@@ -340,7 +495,7 @@ export const LeadDetailScreen: React.FC<LeadDetailScreenProps> = ({
             <ShieldAlert className="w-6 h-6 text-red-600 shrink-0" />
             <div>
               <h3 className="font-bold text-red-950 text-sm">
-                RULE GR-01 VIOLATION: No Next Step Scheduled!
+                No next step scheduled — every lead needs a next step
               </h3>
               <p className="text-xs text-red-800">
                 Every open lead must always have exactly one pending next follow-up. Please schedule one now.
@@ -432,7 +587,7 @@ export const LeadDetailScreen: React.FC<LeadDetailScreenProps> = ({
                 {showReassignDropdown && (
                   <div className="absolute left-0 mt-1 w-56 bg-white rounded-lg shadow-xl border border-slate-200 p-2 z-20">
                     <div className="text-[10px] font-bold text-slate-400 mb-1">
-                      Rule GR-02: Lead owner remains {owner?.shortName}
+                      Lead owner remains {owner?.shortName}
                     </div>
                     {users.map((u) => (
                       <button
@@ -491,7 +646,7 @@ export const LeadDetailScreen: React.FC<LeadDetailScreenProps> = ({
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
             <h3 className="font-bold text-slate-900 text-sm mb-1 flex items-center gap-1.5">
               <FileText className="w-4 h-4 text-amber-500" />
-              <span>Log Note (Rule GR-03)</span>
+              <span>Log note</span>
             </h3>
             <p className="text-[11px] text-slate-500 mb-3">
               Notes are permanently recorded and cannot be deleted.
@@ -553,7 +708,7 @@ export const LeadDetailScreen: React.FC<LeadDetailScreenProps> = ({
                 {activities.length} events
               </span>
             </h3>
-            <span className="text-[11px] text-slate-400">Newest first � Rule GR-04</span>
+            <span className="text-[11px] text-slate-400">Newest first</span>
           </div>
 
           {activities.length === 0 ? (

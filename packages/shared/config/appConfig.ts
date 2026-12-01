@@ -67,6 +67,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   visibility: {
     consultantsCanViewOtherLeads: true,
   },
+  firstResponseLimitHours: 4,
 };
 
 export const APP_CONFIG = {

@@ -16,6 +16,7 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { AuditLogScreen } from './components/AuditLogScreen';
 import { SettingsScreen } from './components/SettingsScreen';
 import { UsersScreen } from './components/UsersScreen';
+import { ServicesPricesScreen } from './components/ServicesPricesScreen';
 import { EmailOutboxScreen } from './components/EmailOutboxScreen';
 import { QuickAddLeadModal } from './components/QuickAddLeadModal';
 import { CompleteFollowUpModal } from './components/CompleteFollowUpModal';
@@ -29,13 +30,15 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { LoginScreen } from './components/LoginScreen';
 
 const MainAppContent: React.FC = () => {
-  const { visibleLeads, currentUser } = useApp();
+  const { visibleLeads, currentUser, followUps, authStatus } = useApp();
 
   const [currentTab, setCurrentTab] = useState<string>(() =>
     homeTabForRole(currentUser.role)
   );
   const [settingsInitialTab, setSettingsInitialTab] = useState<string | undefined>();
+  const [leadsInitialTab, setLeadsInitialTab] = useState<string | undefined>();
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
+  const [deepLinkHandled, setDeepLinkHandled] = useState(false);
 
   // Modal states
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
@@ -91,7 +94,50 @@ const MainAppContent: React.FC = () => {
     setSelectedLeadId(null);
     setCurrentTab(homeTabForRole(currentUser.role));
     setSettingsInitialTab(undefined);
+    setDeepLinkHandled(false);
   }, [currentUser.id, currentUser.role]);
+
+  // Email deep links: /?leadId=…&followUpId=…&action=complete|schedule|view
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || deepLinkHandled) return;
+    if (!visibleLeads.length && !followUps.length) return;
+
+    const params = new URLSearchParams(window.location.search);
+    const leadId = params.get('leadId');
+    const followUpId = params.get('followUpId');
+    const action = params.get('action') || 'view';
+    if (!leadId && !followUpId) {
+      setDeepLinkHandled(true);
+      return;
+    }
+
+    const fu =
+      (followUpId ? followUps.find((f) => f.id === followUpId) : undefined) ||
+      (leadId
+        ? followUps.find((f) => f.leadId === leadId && f.status === 'Pending')
+        : undefined);
+    const resolvedLeadId = leadId || fu?.leadId || null;
+    const lead = resolvedLeadId
+      ? visibleLeads.find((l) => l.id === resolvedLeadId) || null
+      : null;
+
+    if (resolvedLeadId) {
+      setSelectedLeadId(resolvedLeadId);
+      setCurrentTab('leads');
+    }
+
+    if (action === 'complete' && fu && lead) {
+      setCompleteModalState({ isOpen: true, followUp: fu, lead });
+    } else if (action === 'schedule' && lead) {
+      setScheduleModalState({ isOpen: true, lead });
+    }
+
+    // Clean query so refresh does not re-open the modal forever.
+    const url = new URL(window.location.href);
+    url.search = '';
+    window.history.replaceState({}, '', url.pathname);
+    setDeepLinkHandled(true);
+  }, [authStatus, deepLinkHandled, visibleLeads, followUps]);
 
   // Block consultants from admin-only tabs (nav + deep tab state)
   useEffect(() => {
@@ -195,6 +241,8 @@ const MainAppContent: React.FC = () => {
           />
         ) : currentTab === 'leads' ? (
           <LeadListScreen
+            key={leadsInitialTab || 'leads'}
+            initialTab={leadsInitialTab}
             onSelectLead={(id) => setSelectedLeadId(id)}
             onOpenQuickAdd={() => setIsQuickAddOpen(true)}
             onOpenCompleteModal={(fu, ld) =>
@@ -218,9 +266,20 @@ const MainAppContent: React.FC = () => {
               const ld = visibleLeads.find((l) => l.id === id);
               if (ld) setScheduleModalState({ isOpen: true, lead: ld });
             }}
+            onOpenLeadsTab={(tab) => {
+              setLeadsInitialTab(tab);
+              setSelectedLeadId(null);
+              setCurrentTab('leads');
+            }}
+            onOpenSettingsTargets={() => {
+              setSettingsInitialTab('targets');
+              setCurrentTab('settings');
+            }}
           />
         ) : currentTab === 'users' && isAdmin ? (
           <UsersScreen />
+        ) : currentTab === 'services' && isAdmin ? (
+          <ServicesPricesScreen />
         ) : currentTab === 'outbox' && isAdmin ? (
           <EmailOutboxScreen />
         ) : currentTab === 'settings' || currentTab === 'notification-settings' ? (
@@ -257,7 +316,7 @@ const MainAppContent: React.FC = () => {
       {/* Footer */}
       <footer className="border-t bg-background px-4 py-3 text-center text-xs text-muted-foreground">
         <div className="mx-auto flex w-full max-w-7xl flex-col items-center justify-between gap-2 sm:flex-row">
-          <span>SSA Pre-Sales Tracker � SSA &amp; Associates Chartered Accountants</span>
+          <span>SSA Pre-Sales Tracker — SSA &amp; Associates Chartered Accountants</span>
           <div className="flex items-center gap-3">
             <button
               onClick={() => setIsExplainerOpen(true)}
@@ -265,7 +324,7 @@ const MainAppContent: React.FC = () => {
             >
               Data model and rules
             </button>
-            <span>Rules GR-01 to GR-08</span>
+            <span>Governance rules guide</span>
           </div>
         </div>
       </footer>

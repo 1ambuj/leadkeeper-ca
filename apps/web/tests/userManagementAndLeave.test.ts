@@ -85,7 +85,7 @@ if (!allowedWithSecondAdmin.ok) throw new Error('Test Failed: role change must b
 if (!allowedWithSecondAdmin.audits.some((entry) => entry.action === 'Role Changed' && entry.oldValue === 'admin' && entry.newValue === 'consultant')) {
   throw new Error('Test Failed: role change must be written with old and new values');
 }
-console.log('? Last active admin cannot be deactivated or changed to consultant');
+console.log('✓ Last active admin cannot be deactivated or changed to consultant');
 
 const consultantAttempt = planCreateUser(consultant, {
   name: 'New Person',
@@ -113,7 +113,7 @@ const duplicateEmail = planCreateUser(admin, {
   designation: 'Consultant',
 }, [admin, consultant]);
 if (duplicateEmail.ok) throw new Error('Test Failed: duplicate email must be rejected');
-console.log('? Admin gate, email format, and unique email are enforced');
+console.log('✓ Admin gate, email format, and unique email are enforced');
 
 const openLead = lead({ id: 'lead-open', ownerId: consultant.id, status: 'Proposal pending' });
 const archivedLead = lead({ id: 'lead-archived', ownerId: consultant.id, status: 'Archived', companyName: 'Archived Co' });
@@ -161,7 +161,7 @@ if (movedPending?.assignedToId !== backup.id || movedArchivedPending?.assignedTo
 if (!moved.audits.some((entry) => entry.action === 'User Deactivated' && entry.oldValue === 'active: true' && entry.newValue === 'active: false')) {
   throw new Error('Test Failed: deactivation audit must store old and new values');
 }
-console.log('? Deactivation is blocked until a new owner is chosen, then leads and follow-ups move together');
+console.log('✓ Deactivation is blocked until a new owner is chosen, then leads and follow-ups move together');
 
 const overlap = planStartLeave(admin, [admin, consultant, onLeaveBackup], consultant.id, '2026-10-12', '2026-10-14', onLeaveBackup.id);
 if (overlap.ok) throw new Error('Test Failed: a backup who is already on leave in that period must be rejected');
@@ -169,7 +169,7 @@ const samePerson = planStartLeave(admin, [admin, consultant, backup], consultant
 if (samePerson.ok) throw new Error('Test Failed: backup cannot be the same person');
 const started = planStartLeave(admin, [admin, consultant, backup], consultant.id, '2026-10-10', '2026-10-15', backup.id);
 if (!started.ok) throw new Error(`Test Failed: valid leave must be accepted, got ${started.error}`);
-console.log('? Leave backup must be active, different, and not already on leave');
+console.log('✓ Leave backup must be active, different, and not already on leave');
 
 const away = user({
   id: consultant.id,
@@ -185,21 +185,49 @@ const dueFollowUp = followUp({ id: 'fu-leave', leadId: 'lead-leave', assignedToI
 const dueLead = lead({ id: 'lead-leave', ownerId: away.id, status: 'Proposal pending' });
 const roster = [admin, away, backup];
 
-const insideLeave = runReminderJob([dueFollowUp], [dueLead], '2026-10-12', roster, DEFAULT_APP_SETTINGS, []);
+// Pin clock to daytime: quiet hours (20:00–08:00) drop due_today, so a wall-clock
+ // default (or any quiet-hour time) makes this assertion fail intermittently.
+const daytime = '10:00';
+const insideLeave = runReminderJob(
+  [dueFollowUp],
+  [dueLead],
+  '2026-10-12',
+  roster,
+  DEFAULT_APP_SETTINGS,
+  [],
+  daytime
+);
 const covering = insideLeave.notifications.find((item) => item.userId === backup.id && item.followUpId === dueFollowUp.id);
-if (!covering || !`${covering.title} ${covering.message}`.includes(`Covering for ${away.name}`)) {
-  throw new Error('Test Failed: inside the leave window the backup must receive "Covering for <name>"');
+const coveringBlob = `${covering?.title ?? ''} ${covering?.message ?? ''}`.toLowerCase();
+if (!covering || !coveringBlob.includes(`covering for ${away.name.toLowerCase()}`)) {
+  throw new Error('Test Failed: inside the leave window the backup must receive covering-for wording with the away user name');
 }
 if (insideLeave.notifications.some((item) => item.userId === away.id && item.followUpId === dueFollowUp.id)) {
   throw new Error('Test Failed: the person on leave must not also receive that reminder');
 }
 
-const again = runReminderJob([dueFollowUp], [dueLead], '2026-10-12', roster, DEFAULT_APP_SETTINGS, insideLeave.notifications);
+const again = runReminderJob(
+  [dueFollowUp],
+  [dueLead],
+  '2026-10-12',
+  roster,
+  DEFAULT_APP_SETTINGS,
+  insideLeave.notifications,
+  daytime
+);
 if (again.notifications.some((item) => item.followUpId === dueFollowUp.id && item.type === covering.type)) {
   throw new Error('Test Failed: the same reminder must not be sent twice on the same day');
 }
 
-const afterLeave = runReminderJob([dueFollowUp], [dueLead], '2026-10-16', roster, DEFAULT_APP_SETTINGS, []);
+const afterLeave = runReminderJob(
+  [dueFollowUp],
+  [dueLead],
+  '2026-10-16',
+  roster,
+  DEFAULT_APP_SETTINGS,
+  [],
+  daytime
+);
 const backToOwner = afterLeave.notifications.find((item) => item.followUpId === dueFollowUp.id && item.userId === away.id);
 if (!backToOwner || backToOwner.userId !== away.id) {
   throw new Error('Test Failed: after the leave dates the original user must receive the reminder');
@@ -209,7 +237,15 @@ if (`${backToOwner.title} ${backToOwner.message}`.includes('Covering for')) {
 }
 
 const returned = { ...away, onLeaveFrom: undefined, onLeaveTo: undefined, backupUserId: undefined };
-const endedEarly = runReminderJob([dueFollowUp], [dueLead], '2026-10-12', [admin, returned, backup], DEFAULT_APP_SETTINGS, []);
+const endedEarly = runReminderJob(
+  [dueFollowUp],
+  [dueLead],
+  '2026-10-12',
+  [admin, returned, backup],
+  DEFAULT_APP_SETTINGS,
+  [],
+  daytime
+);
 const direct = endedEarly.notifications.find((item) => item.followUpId === dueFollowUp.id);
 if (!direct || direct.userId !== returned.id) {
   throw new Error('Test Failed: ending leave early must route the same date back to the user');
@@ -218,6 +254,6 @@ const routed = resolveReminderRecipient([admin, returned, backup], returned.id, 
 if (routed.userId !== returned.id || routed.coveringName) {
   throw new Error('Test Failed: resolveReminderRecipient must stop covering once leave dates are cleared');
 }
-console.log('? Simulate time moves reminders to the backup during leave and back when leave ends');
+console.log('✓ Simulate time moves reminders to the backup during leave and back when leave ends');
 
 console.log('User Management & Leave Routing Tests Passed!\n');

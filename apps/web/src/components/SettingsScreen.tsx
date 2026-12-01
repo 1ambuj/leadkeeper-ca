@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { NotificationSettingsPanel } from './NotificationSettingsScreen';
+import { TargetsSettingsPanel } from './TargetsSettingsPanel';
 import {
   ADMIN_SETTINGS_SECTIONS,
   canAccessSettingsSection,
@@ -336,6 +337,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ initialTab }) =>
               <TabsTrigger value="visibility" className="px-3 py-2 text-xs">
                 Visibility
               </TabsTrigger>
+              <TabsTrigger value="targets" className="px-3 py-2 text-xs">
+                Targets
+              </TabsTrigger>
             </>
           )}
         </TabsList>
@@ -507,6 +511,35 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ initialTab }) =>
                 <span className="absolute right-2 top-1.5 text-xs text-slate-400">%</span>
               </div>
             </div>
+          </div>
+        </div>
+
+        {/* First response SLA */}
+        <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-3 md:col-span-2">
+          <div className="flex items-center gap-1.5 border-b border-slate-100 pb-2">
+            <Clock className="w-4 h-4 text-sky-600" />
+            <h3 className="text-xs font-bold text-slate-900">First response limit</h3>
+          </div>
+          <p className="text-[11px] text-slate-500">
+            Hours allowed after lead creation before the first follow-up response is considered late
+            (default 4). Priority probabilities stay Hot 70 / Warm 40 / Cold 10 unless you change them
+            above.
+          </p>
+          <div className="flex items-center gap-3 max-w-xs">
+            <label className="text-xs font-semibold text-slate-700 shrink-0">Limit (hours)</label>
+            <input
+              type="number"
+              min={1}
+              max={168}
+              value={formData.firstResponseLimitHours ?? 4}
+              onChange={(e) =>
+                setFormData((prev) => ({
+                  ...prev,
+                  firstResponseLimitHours: Math.max(1, Number(e.target.value) || 1),
+                }))
+              }
+              className="w-24 text-xs p-2 border border-slate-300 rounded bg-white font-bold text-slate-800 focus:ring-1 focus:ring-amber-500"
+            />
           </div>
         </div>
       </div>
@@ -1137,6 +1170,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ initialTab }) =>
             </label>
           </div>
         </div>
+          </TabsContent>
+        )}
+
+        {isAdmin && (
+          <TabsContent value="targets" className="mt-0 space-y-6 outline-none">
+            <TargetsSettingsPanel />
           </TabsContent>
         )}
 

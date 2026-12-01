@@ -1,25 +1,15 @@
 import { FollowUp, Lead, Note, User } from '@shared/types';
-import { INITIAL_NOTES } from '../data/seedData';
-import { getItemAsync, setItemAsync } from './storageHelper';
-import { toUTCISOString } from '@shared/utils/dateUtils';
 import { canEditLead } from '@shared/domain';
-
-const NOTES_STORAGE_KEY = 'ssa_notes_v2';
+import { apiFetch } from './apiClient';
 
 export async function getNotes(): Promise<Note[]> {
-  return getItemAsync<Note[]>(NOTES_STORAGE_KEY, INITIAL_NOTES);
+  return apiFetch<Note[]>('/api/notes');
 }
 
 export async function getNotesByLeadId(leadId: string): Promise<Note[]> {
-  const notes = await getNotes();
-  return notes
-    .filter((n) => n.leadId === leadId)
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  return apiFetch<Note[]>(`/api/notes?leadId=${encodeURIComponent(leadId)}`);
 }
 
-/**
- * Rule GR-03: Notes can never be deleted or modified; history is permanent.
- */
 export async function createNote(
   data: Omit<Note, 'id' | 'createdAt'> & { id?: string },
   actor: User,
@@ -30,20 +20,15 @@ export async function createNote(
   if (!permission.allowed) {
     throw new Error(permission.error);
   }
-  const notes = await getNotes();
-  const nowIso = toUTCISOString();
-
-  const newNote: Note = {
-    ...data,
-    id: data.id || crypto.randomUUID(),
-    createdAt: nowIso,
-  };
-
-  const updated = [newNote, ...notes];
-  await setItemAsync<Note[]>(NOTES_STORAGE_KEY, updated);
-  return newNote;
+  return apiFetch<Note>('/api/notes', {
+    method: 'POST',
+    body: JSON.stringify({
+      leadId: data.leadId,
+      content: data.content,
+    }),
+  });
 }
 
 export async function resetNotes(): Promise<Note[]> {
-  return setItemAsync<Note[]>(NOTES_STORAGE_KEY, INITIAL_NOTES);
+  return getNotes();
 }

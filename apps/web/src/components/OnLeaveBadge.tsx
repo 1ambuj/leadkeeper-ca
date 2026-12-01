@@ -20,6 +20,6 @@ export function OnLeaveBadge({ user, date }: { user: LeaveUser; date: string }) 
 }
 
 export function userSelectLabel(user: User, date: string, extra = ''): string {
-  const leave = isUserOnLeave(user, date) ? ` — On leave, back ${user.onLeaveTo}` : '';
+  const leave = isUserOnLeave(user, date) ? ` â€” On leave, back ${user.onLeaveTo}` : '';
   return `${user.name}${extra}${leave}`;
 }

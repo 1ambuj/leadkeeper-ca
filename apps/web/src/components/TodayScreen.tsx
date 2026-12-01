@@ -17,7 +17,7 @@ import {
   User,
   Filter,
 } from 'lucide-react';
-import { checkNoNextStep, buildFollowUpExportRows } from '@shared/domain';
+import { buildClientWhatsAppMessage, checkNoNextStep, buildFollowUpExportRows } from '@shared/domain';
 import { downloadTable } from '../services/spreadsheetService';
 import { Button } from '@/components/ui/button';
 import {
@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/select';
 import { getDaysDifference, formatISTDateOnly, isUserOnLeave } from '@shared/utils/dateUtils';
 import { OnLeaveBadge, userSelectLabel } from './OnLeaveBadge';
+import { PriorityLabel } from './PriorityLabel';
 
 interface TodayScreenProps {
   onOpenCompleteModal: (followUp: FollowUp, lead: Lead) => void;
@@ -198,7 +199,12 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
     const isPartnerEscalated = daysOverdue >= 7;
 
     const whatsappMessage = encodeURIComponent(
-      `Hello ${lead.contactPerson}, this is ${currentUser.shortName} from SSA & Associates Chartered Accountants regarding your ${lead.services[0] || 'CA service'} requirements. Are you free for a quick call?`
+      buildClientWhatsAppMessage({
+        contactPerson: lead.contactPerson,
+        consultantShortName: currentUser.shortName,
+        serviceHint: lead.services[0],
+        purpose: f.purpose,
+      })
     );
 
     return (
@@ -235,7 +241,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
                       : 'bg-blue-50 text-blue-700 border border-blue-200'
                   }`}
                 >
-                  {lead.priority === 'Hot' ? '?? Hot' : lead.priority === 'Warm' ? '? Warm' : '?? Cold'}
+                  <PriorityLabel priority={lead.priority} />
                 </span>
 
                 {/* Status Badge */}
@@ -264,8 +270,8 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
                   >
                     <AlertCircle className="w-3 h-3" />
                     {daysOverdue}d overdue
-                    {isPartnerEscalated && ' � Partner Escalated'}
-                    {!isPartnerEscalated && isOwnerEscalated && ' � Owner Alerted'}
+                    {isPartnerEscalated && ' — Partner Escalated'}
+                    {!isPartnerEscalated && isOwnerEscalated && ' — Owner Alerted'}
                   </span>
                 )}
               </div>
@@ -276,9 +282,9 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
                   <User className="w-3 h-3 text-slate-400" />
                   {lead.contactPerson}
                 </span>
-                <span>�</span>
+                <span>·</span>
                 <span>{lead.city}</span>
-                <span>�</span>
+                <span>·</span>
                 <span className="text-slate-600 font-medium">{lead.services.slice(0, 2).join(', ')}</span>
               </div>
             </div>
@@ -449,7 +455,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
             : 'bg-white border-slate-200 text-slate-800'
         }`}>
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-red-700">No Next Step (GR-01)</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-red-700">No next step</span>
             <ShieldAlert className={`w-5 h-5 ${noNextStepCount > 0 ? 'text-red-600 animate-bounce' : 'text-emerald-500'}`} />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
@@ -520,7 +526,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
                   SAFETY NET TRIGGERED: {leadsWithNoNextStep.length} Open Lead{leadsWithNoNextStep.length > 1 ? 's have' : ' has'} No Pending Follow-up
                 </h3>
                 <span className="text-[11px] bg-red-200 text-red-900 font-bold px-2 py-0.5 rounded">
-                  Rule GR-01 Violation
+                  Every lead needs a next step
                 </span>
               </div>
               <p className="text-xs text-red-800 mt-1 mb-3">
@@ -538,7 +544,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
                         {lead.companyName} ({lead.contactPerson})
                       </div>
                       <div className="text-[11px] text-slate-500">
-                        Owner: {users.find((u) => u.id === lead.ownerId)?.name} � Priority: {lead.priority} � Status: {lead.status}
+                        Owner: {users.find((u) => u.id === lead.ownerId)?.name} — Priority: {lead.priority} — Status: {lead.status}
                       </div>
                     </div>
                     <button
@@ -590,7 +596,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
 
         {overdueFollowUps.length === 0 ? (
           <div className="bg-slate-50 border border-dashed border-slate-200 rounded-lg p-6 text-center text-slate-500 text-xs">
-            ?? Great job! No overdue follow-ups for your active view.
+            Great job! No overdue follow-ups for your active view.
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -611,7 +617,9 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
               </span>
             </h2>
           </div>
-          <span className="text-xs text-slate-500 font-medium">Simulated: {simulatedDate}</span>
+          {import.meta.env.DEV || import.meta.env.VITE_DEV_TOOLS === 'true' ? (
+            <span className="text-xs text-slate-500 font-medium">Simulated: {simulatedDate}</span>
+          ) : null}
         </div>
 
         {dueTodayFollowUps.length === 0 ? (

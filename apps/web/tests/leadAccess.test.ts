@@ -65,7 +65,7 @@ const consultantClosed = getVisibleLeads(owner, leads, hidden).map((lead) => lea
 if (adminList.join() !== 'lead-owned,lead-foreign') throw new Error('Admin list must include every lead');
 if (consultantOpen.join() !== 'lead-owned,lead-foreign') throw new Error('Toggle on must show other owners in the shared list');
 if (consultantClosed.join() !== 'lead-owned') throw new Error('Toggle off must hide other owners from the shared list');
-console.log('? getVisibleLeads is the single filter for admin, toggle on, and toggle off');
+console.log('✓ getVisibleLeads is the single filter for admin, toggle on, and toggle off');
 
 const kept = planOwnerChange({
   actor: admin,
@@ -126,7 +126,7 @@ const consultantMove = planOwnerChange({
   nowIso: '2026-10-09T10:00:00.000Z',
 });
 if (consultantMove.ok) throw new Error('A consultant must not change owners');
-console.log('? Owner change and bulk reassign require an admin and a reason');
+console.log('✓ Owner change and bulk reassign require an admin and a reason');
 
 if (!canEditLead(admin, foreign, []).allowed) throw new Error('Admin must be able to edit any lead');
 if (!canEditLead(owner, owned, []).allowed) throw new Error('Owner must be able to edit their lead');
@@ -135,6 +135,6 @@ if (stranger.allowed) throw new Error('A consultant must not edit another consul
 if (!canEditLead(assignee, foreign, [pending]).allowed) throw new Error('An assigned pending follow-up must allow the edit');
 const afterDone = canEditLead(assignee, foreign, [{ ...pending, status: 'Done' }]);
 if (afterDone.allowed) throw new Error('A completed follow-up must not keep edit permission');
-console.log('? Edit permission covers admin, owner, stranger, and the assigned follow-up exception');
+console.log('✓ Edit permission covers admin, owner, stranger, and the assigned follow-up exception');
 
 console.log('Owner, Visibility & Edit Permission Tests Passed!\n');

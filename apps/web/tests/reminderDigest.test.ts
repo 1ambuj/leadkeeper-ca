@@ -88,14 +88,14 @@ const consultantDigest = runReminderJob(
 );
 const amitDigest = consultantDigest.notifications.find((item) => item.type === 'morning_digest' && item.userId === amit.id);
 assert(Boolean(amitDigest), 'consultant gets one morning digest');
-assert(amitDigest!.message.includes('Overdue follow-ups: 1'), 'consultant digest counts only visible overdue work');
-assert(amitDigest!.message.includes('Open the Today screen.'), 'digest links to Today');
+assert(amitDigest!.message.includes('Pending beyond due date: 1'), 'consultant digest counts only visible overdue work');
+assert(amitDigest!.message.includes('open Today'), 'digest links to Today');
 assert(!amitDigest!.message.includes('Hidden Traders'), 'consultant digest hides the other owner lead');
-assert(!amitDigest!.message.includes('Firm overdue'), 'consultant digest has no firm-wide section');
+assert(!amitDigest!.message.includes('Team summary'), 'consultant digest has no firm-wide section');
 
 const adminDigest = consultantDigest.notifications.find((item) => item.type === 'morning_digest' && item.userId === admin.id);
 assert(Boolean(adminDigest), 'admin gets a digest');
-assert(adminDigest!.message.includes('Firm overdue by consultant'), 'admin digest includes firm overdue counts');
+assert(adminDigest!.message.includes('Team summary — pending beyond due date'), 'admin digest includes firm overdue counts');
 assert(adminDigest!.message.includes('Amit Verma:'), 'admin digest names the consultant');
 assert(adminDigest!.message.includes('Neha Joshi:'), 'admin digest includes every consultant with overdue work');
 
@@ -173,4 +173,4 @@ assert(shouldSendEmail('overdue_7d_admin', quietUser) && !shouldSendEmail('morni
 const again = runReminderJob([quietFollowUp], [quietLead], today, [admin, quietUser], DEFAULT_APP_SETTINGS, mailed.notifications, '09:00');
 assert(again.notifications.length === 0 && again.emails.length === 0, 'running the job twice with the same now adds nothing');
 
-console.log('? Digest, meeting reminder and email tests passed');
+console.log('✓ Digest, meeting reminder and email tests passed');

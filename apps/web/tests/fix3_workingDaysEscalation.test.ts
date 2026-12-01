@@ -22,7 +22,7 @@ export function runFix3Tests() {
   if (!isWorkingDay('2026-10-03', workingDays, holidays)) {
     throw new Error('2026-10-03 is Saturday, should be a working day');
   }
-  console.log('? Working day checker accurately skips Sundays and holidays');
+  console.log('✓ Working day checker accurately skips Sundays and holidays');
 
   // Test 2: countWorkingDaysOverdue between Thursday 2026-10-01 and Monday 2026-10-05
   // Days:
@@ -41,7 +41,7 @@ export function runFix3Tests() {
   if (workDaysOverdue !== 2) {
     throw new Error(`Expected 2 working days overdue, got ${workDaysOverdue}`);
   }
-  console.log('? countWorkingDaysOverdue correctly counted 2 working days, skipping Gandhi Jayanti & Sunday');
+  console.log('✓ countWorkingDaysOverdue correctly counted 2 working days, skipping Gandhi Jayanti & Sunday');
 
   // Test 3: Due date AND time check
   // Due today at 19:00, but current time is 11:00 -> not overdue yet (0 overdue)
@@ -56,7 +56,7 @@ export function runFix3Tests() {
   if (futureTimeOverdue !== 0) {
     throw new Error('When due time is in the future on the same day, overdue count must be 0');
   }
-  console.log('? Due time in the future on the same day correctly returns 0 overdue');
+  console.log('✓ Due time in the future on the same day correctly returns 0 overdue');
 
   // Test 4: Escalation tiers (Assignee at 1, Owner at 3, Admin at 7 working days)
   const users: User[] = [
@@ -150,7 +150,7 @@ export function runFix3Tests() {
   if (!hasAssigneeNotif) throw new Error('Assignee must receive daily reminder!');
   if (!hasOwnerNotif) throw new Error('Owner must be added at >= 3 working days!');
   if (!hasAdminNotif) throw new Error('Admin must be added at >= 7 working days!');
-  console.log('? All 3 tiers notified: Assignee (daily), Owner (3 days), Admin (7 days)');
+  console.log('✓ All 3 tiers notified: Assignee (daily), Owner (3 days), Admin (7 days)');
 
   // Test 5: Idempotency - never send duplicate notification for the same day
   const existingNotifications: Notification[] = [...res1.notifications];
@@ -168,7 +168,7 @@ export function runFix3Tests() {
       `Idempotency failed: expected 0 new notifications on the same day, got ${res2.notifications.length}`
     );
   }
-  console.log('? Never sends duplicate notification for the same user + followUp on the same date');
+  console.log('✓ Never sends duplicate notification for the same user + followUp on the same date');
 
   console.log('Fix 3 Tests Passed!\n');
 }

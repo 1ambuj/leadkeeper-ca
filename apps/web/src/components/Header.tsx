@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import {
   Clock,
@@ -10,6 +10,7 @@ import {
   BookOpen,
   ShieldAlert,
   ChevronDown,
+  X,
 } from 'lucide-react';
 
 import { formatISTDateOnly } from '@shared/utils/dateUtils';
@@ -27,6 +28,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  formatUnreadBadgeCount,
+  SAFETY_BANNER_DISMISS_KEY,
+  showDevTools,
+} from '@/lib/uiDisplay';
 
 interface HeaderProps {
   title: string;
@@ -60,16 +66,37 @@ export const Header: React.FC<HeaderProps> = ({
   } = useApp();
 
   const unreadNotifCount = notifications.filter((n) => !n.read).length;
+  const unreadBadge = formatUnreadBadgeCount(unreadNotifCount);
   const isSimulatedAdvanced = simulatedDate !== '2026-10-09';
+  const devTools = showDevTools();
+
+  const [bannerDismissed, setBannerDismissed] = useState(() => {
+    try {
+      return sessionStorage.getItem(SAFETY_BANNER_DISMISS_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const dismissBanner = () => {
+    try {
+      sessionStorage.setItem(SAFETY_BANNER_DISMISS_KEY, '1');
+    } catch {
+      /* ignore quota / private mode */
+    }
+    setBannerDismissed(true);
+  };
 
   const goTo = (tab: string) => {
     onSelectLeadId?.(null);
     setCurrentTab(tab);
   };
 
+  const showSafetyBanner = noNextStepCount > 0 && !bannerDismissed;
+
   return (
     <header className="sticky top-0 z-30 border-b bg-background">
-      {noNextStepCount > 0 && (
+      {showSafetyBanner && (
         <div className="bg-destructive px-4 py-1.5 text-xs font-medium text-white">
           <div className="mx-auto flex w-full max-w-7xl items-center gap-2">
             <ShieldAlert className="size-4 shrink-0" />
@@ -84,6 +111,16 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={() => goTo('leads')}
             >
               Fix in Lead List
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="text-white hover:bg-white/15"
+              onClick={dismissBanner}
+              title="Dismiss for this session"
+              aria-label="Dismiss safety banner"
+            >
+              <X className="size-3.5" />
             </Button>
           </div>
         </div>
@@ -101,67 +138,69 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm">
-                <Clock />
-                <span className="hidden sm:inline">{formatISTDateOnly(simulatedDate)} {simulatedTime}</span>
-                {isSimulatedAdvanced && (
-                  <Badge variant="secondary" className="hidden lg:inline-flex">
-                    Shifted
-                  </Badge>
+          {devTools && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm">
+                  <Clock />
+                  <span className="hidden sm:inline">{formatISTDateOnly(simulatedDate)} {simulatedTime}</span>
+                  {isSimulatedAdvanced && (
+                    <Badge variant="secondary" className="hidden lg:inline-flex">
+                      Shifted
+                    </Badge>
+                  )}
+                  <ChevronDown className="size-3 text-muted-foreground" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-72">
+                <DropdownMenuLabel className="flex items-center justify-between font-normal">
+                  <span className="text-sm font-medium">Reminder simulator</span>
+                  {isSimulatedAdvanced && (
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => resetSimulatedDate()}
+                    >
+                      <RotateCcw />
+                      Reset
+                    </Button>
+                  )}
+                </DropdownMenuLabel>
+                <p className="px-2 pb-2 text-xs text-muted-foreground">
+                  Move the clock to test reminders, the morning digest, and escalations.
+                </p>
+                <label className="block px-2 pb-2 text-xs text-muted-foreground">
+                  Time
+                  <input
+                    type="time"
+                    value={simulatedTime}
+                    onChange={(event) => setSimulatedTime(event.target.value)}
+                    className="mt-1 w-full rounded-md border bg-background px-2 py-1 text-xs text-foreground"
+                  />
+                </label>
+                {lastJobSummary && (
+                  <p className="px-2 pb-2 text-xs text-foreground">{lastJobSummary}</p>
                 )}
-                <ChevronDown className="size-3 text-muted-foreground" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-72">
-              <DropdownMenuLabel className="flex items-center justify-between font-normal">
-                <span className="text-sm font-medium">Reminder simulator</span>
-                {isSimulatedAdvanced && (
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => resetSimulatedDate()}
-                  >
-                    <RotateCcw />
-                    Reset
-                  </Button>
-                )}
-              </DropdownMenuLabel>
-              <p className="px-2 pb-2 text-xs text-muted-foreground">
-                Move the clock to test reminders, the morning digest, and escalations.
-              </p>
-              <label className="block px-2 pb-2 text-xs text-muted-foreground">
-                Time
-                <input
-                  type="time"
-                  value={simulatedTime}
-                  onChange={(event) => setSimulatedTime(event.target.value)}
-                  className="mt-1 w-full rounded-md border bg-background px-2 py-1 text-xs text-foreground"
-                />
-              </label>
-              {lastJobSummary && (
-                <p className="px-2 pb-2 text-xs text-foreground">{lastJobSummary}</p>
-              )}
-              <div className="grid grid-cols-3 gap-1.5 px-1 pb-1">
-                {[1, 3, 7].map((days) => (
-                  <Button
-                    key={days}
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => advanceSimulatedDays(days)}
-                  >
-                    <FastForward />
-                    +{days}
-                  </Button>
-                ))}
-              </div>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => resetSimulatedDate()}>
-                Reset to 9 Oct 2026
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+                <div className="grid grid-cols-3 gap-1.5 px-1 pb-1">
+                  {[1, 3, 7].map((days) => (
+                    <Button
+                      key={days}
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => advanceSimulatedDays(days)}
+                    >
+                      <FastForward />
+                      +{days}
+                    </Button>
+                  ))}
+                </div>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => resetSimulatedDate()}>
+                  Reset to 9 Oct 2026
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -178,7 +217,6 @@ export const Header: React.FC<HeaderProps> = ({
                   <span className="block truncate text-sm font-medium leading-tight">
                     {currentUser.name}
                   </span>
-                  
                 </span>
                 <OnLeaveBadge user={currentUser} date={simulatedDate} />
                 <ChevronDown className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
@@ -222,9 +260,9 @@ export const Header: React.FC<HeaderProps> = ({
             className="relative"
           >
             <Bell />
-            {unreadNotifCount > 0 && (
+            {unreadBadge !== null && (
               <span className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-destructive text-[10px] font-semibold text-white">
-                {unreadNotifCount}
+                {unreadBadge}
               </span>
             )}
           </Button>
@@ -239,10 +277,12 @@ export const Header: React.FC<HeaderProps> = ({
             Rules
           </Button>
 
-          <Button variant="ghost" size="sm" onClick={resetAllData} title="Reset demo data">
-            <RefreshCw />
-            <span className="hidden lg:inline">Reset</span>
-          </Button>
+          {devTools && (
+            <Button variant="ghost" size="sm" onClick={resetAllData} title="Reset demo data">
+              <RefreshCw />
+              <span className="hidden lg:inline">Reset</span>
+            </Button>
+          )}
 
           <Button size="sm" onClick={onOpenQuickAdd}>
             <Plus />

@@ -1,5 +1,6 @@
 import {
   Calendar,
+  IndianRupee,
   LayoutDashboard,
   Mail,
   ScrollText,
@@ -22,7 +23,7 @@ export type NavGroup = {
 };
 
 /** Tabs that consultants must never open (nav + App.tsx guard). */
-export const ADMIN_ONLY_TABS = ['users', 'audit', 'outbox'] as const;
+export const ADMIN_ONLY_TABS = ['users', 'services', 'audit', 'outbox'] as const;
 
 export type AdminOnlyTab = (typeof ADMIN_ONLY_TABS)[number];
 
@@ -56,6 +57,7 @@ const adminNav: NavGroup[] = [
     title: 'Administration',
     items: [
       { title: 'Users', tab: 'users', icon: Users },
+      { title: 'Services & Prices', tab: 'services', icon: IndianRupee },
       { title: 'Audit Log', tab: 'audit', icon: ScrollText },
       { title: 'Email Outbox', tab: 'outbox', icon: Mail },
     ],
@@ -101,6 +103,7 @@ export const ADMIN_SETTINGS_SECTIONS = [
   'calendar',
   'lists',
   'visibility',
+  'targets',
 ] as const;
 
 export type SettingsSectionId =

@@ -251,4 +251,4 @@ const blocked = buildImportedRecords({
 });
 assert(blocked.error === 'Enter a reason to import duplicate rows.', 'duplicate import needs a reason');
 
-console.log('? Import & export tests passed');
+console.log('✓ Import & export tests passed');
