@@ -25,6 +25,11 @@ export function istYmdFromInstant(input: string | Date): string {
   return `${y}-${m}-${day}`;
 }
 
+/** Today's calendar date in India (Asia/Kolkata). Pass `now` only in tests. */
+export function todayIstYmd(now: Date = new Date()): string {
+  return istYmdFromInstant(now);
+}
+
 /** Start of IST day as UTC Date (00:00:00.000 IST). */
 export function startOfIstDayUtc(ymd: string): Date {
   assertYmd(ymd);

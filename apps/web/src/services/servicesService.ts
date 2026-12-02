@@ -15,9 +15,16 @@ export type CreateServicePayload = {
   unit: string;
   gstRatePercent: number;
   requiresAcceptanceCheck?: boolean;
+  initialPrice: {
+    standardPaise: number;
+    minimumPaise: number;
+    effectiveFrom: string;
+  };
 };
 
-export type PatchServicePayload = Partial<CreateServicePayload> & {
+export type PatchServicePayload = Partial<
+  Omit<CreateServicePayload, 'initialPrice'>
+> & {
   active?: boolean;
 };
 

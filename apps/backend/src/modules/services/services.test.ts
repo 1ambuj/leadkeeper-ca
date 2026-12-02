@@ -4,7 +4,13 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { validatePriceRecord, formatRupees } from '@shared/domain';
+import {
+  validatePriceRecord,
+  validateServiceActivation,
+  formatRupees,
+  rupeesStringToPaise,
+} from '@shared/domain';
+import { todayIstYmd } from '@shared/utils/istPeriod';
 
 describe('validatePriceRecord (shared)', () => {
   it('accepts a valid first price', () => {
@@ -109,5 +115,36 @@ describe('admin-only write guards', () => {
   it('allows admin writes', () => {
     const actor: { role: 'admin' | 'consultant' } = { role: 'admin' };
     assert.equal(actor.role === 'admin', true);
+  });
+});
+
+describe('service activation + money parser', () => {
+  it('rejects activate without a current price', () => {
+    const result = validateServiceActivation({
+      nextActive: true,
+      hasPriceInEffectOnOrBeforeToday: false,
+    });
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.match(result.error, /in effect today first/);
+  });
+
+  it('allows deactivate without a current price', () => {
+    assert.equal(
+      validateServiceActivation({
+        nextActive: false,
+        hasPriceInEffectOnOrBeforeToday: false,
+      }).ok,
+      true
+    );
+  });
+
+  it('money parser rejects 12000.005, 0 and -5', () => {
+    assert.equal(rupeesStringToPaise('12000.005'), null);
+    assert.equal(rupeesStringToPaise('0'), null);
+    assert.equal(rupeesStringToPaise('-5'), null);
+  });
+
+  it('default date helper returns the Indian date', () => {
+    assert.equal(todayIstYmd(new Date('2026-03-31T22:00:00.000Z')), '2026-04-01');
   });
 });

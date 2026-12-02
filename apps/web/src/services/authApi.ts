@@ -1,3 +1,5 @@
+import { apiBase } from './apiClient';
+
 export type AuthUser = {
   id: string;
   name: string;
@@ -15,11 +17,6 @@ export class AuthApiError extends Error {
     this.name = 'AuthApiError';
     this.status = status;
   }
-}
-
-function apiBase(): string {
-  return (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ||
-    'http://localhost:4000';
 }
 
 async function parseError(res: Response): Promise<string> {

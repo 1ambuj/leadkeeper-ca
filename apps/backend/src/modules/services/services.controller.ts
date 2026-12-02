@@ -17,6 +17,14 @@ export const servicesRouter = Router();
 const families = ['Recurring', 'Annual', 'One-time', 'Notice', 'Advisory'] as const;
 const billingTypes = ['One-time', 'Monthly', 'Yearly'] as const;
 
+const initialPriceSchema = z
+  .object({
+    standardPaise: z.number().int().positive(),
+    minimumPaise: z.number().int().positive(),
+    effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  })
+  .strict();
+
 const createServiceSchema = z
   .object({
     name: z.string().min(1),
@@ -25,6 +33,7 @@ const createServiceSchema = z
     unit: z.string().min(1),
     gstRatePercent: z.number().min(0).max(100),
     requiresAcceptanceCheck: z.boolean().optional(),
+    initialPrice: initialPriceSchema,
   })
   .strict();
 

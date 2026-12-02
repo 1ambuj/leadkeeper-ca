@@ -12,11 +12,21 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Local `npm run dev` calls the API on port 4000.
+ * A production build uses same-origin `/api/...`. Vercel rewrites that prefix
+ * to the backend service. Service bindings are runtime-only inside functions,
+ * so the browser bundle cannot read a bound URL.
+ */
 export function apiBase(): string {
-  return (
-    (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ||
-    'http://localhost:4000'
-  );
+  if (import.meta.env.DEV) {
+    const configured = (import.meta.env.VITE_API_URL as string | undefined)?.replace(
+      /\/$/,
+      ''
+    );
+    return configured || 'http://localhost:4000';
+  }
+  return '';
 }
 
 async function parseError(res: Response): Promise<string> {

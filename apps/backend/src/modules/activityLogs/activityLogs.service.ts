@@ -1,6 +1,9 @@
 import type { ActivityLog } from "@shared/types";
+import type { PoolClient } from "pg";
 import { mapActivityLogRow } from "../../jobs/mappers";
 import { pool } from "../../db/pool";
+
+type Queryable = Pick<PoolClient, "query">;
 
 export async function listActivityLogs(leadId?: string): Promise<ActivityLog[]> {
   const params: unknown[] = [];
@@ -30,17 +33,20 @@ function isUuid(value: string): boolean {
   );
 }
 
-export async function createActivityLog(input: {
-  leadId: string;
-  action: string;
-  details: string;
-  oldValue?: string;
-  newValue?: string;
-  actorId: string;
-}): Promise<ActivityLog> {
+export async function createActivityLog(
+  input: {
+    leadId: string;
+    action: string;
+    details: string;
+    oldValue?: string;
+    newValue?: string;
+    actorId: string;
+  },
+  db: Queryable = pool
+): Promise<ActivityLog> {
   const leadId = isUuid(input.leadId) ? input.leadId : null;
   const entityId = input.leadId || 'system';
-  const result = await pool.query(
+  const result = await db.query(
     `INSERT INTO activity_logs
       (entity_type, entity_id, lead_id, actor_id, action, details, old_value, new_value)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -56,7 +62,7 @@ export async function createActivityLog(input: {
       input.newValue ?? null,
     ]
   );
-  const joined = await pool.query(
+  const joined = await db.query(
     `SELECT a.*,
             COALESCE(l.company_name, '') AS lead_name,
             COALESCE(u.name, '') AS actor_name

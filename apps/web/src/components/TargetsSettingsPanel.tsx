@@ -120,7 +120,9 @@ export const TargetsSettingsPanel: React.FC = () => {
       setError('Won count target must be a whole number of 0 or more.');
       return;
     }
-    const paise = rupeesStringToPaise(row.targetWonValueRupees.trim() || '0');
+    const rawWon = row.targetWonValueRupees.trim();
+    // Zero is allowed for targets; the shared money parser rejects 0 (price amounts).
+    const paise = !rawWon || rawWon === '0' || rawWon === '0.00' ? 0 : rupeesStringToPaise(rawWon);
     if (paise === null || paise < 0) {
       setError('Won value must be a valid rupee amount (e.g. 500000 or 1234.56).');
       return;
@@ -227,9 +229,11 @@ export const TargetsSettingsPanel: React.FC = () => {
                       }
                       className="w-28 text-xs px-2 py-1.5 border border-slate-300 rounded"
                     />
-                    <div className="text-[10px] text-slate-400 mt-0.5">
+                      <div className="text-[10px] text-slate-400 mt-0.5">
                       {(() => {
-                        const p = rupeesStringToPaise(row.targetWonValueRupees.trim() || '0');
+                        const raw = row.targetWonValueRupees.trim();
+                        const p =
+                          !raw || raw === '0' || raw === '0.00' ? 0 : rupeesStringToPaise(raw);
                         return p != null ? formatRupees(p) : '—';
                       })()}
                     </div>

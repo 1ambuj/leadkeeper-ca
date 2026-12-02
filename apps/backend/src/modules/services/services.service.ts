@@ -1,5 +1,6 @@
 import type { Service, ServiceBillingType, ServiceFamily, ServicePrice } from '@shared/types';
-import { validatePriceRecord } from '@shared/domain';
+import { validatePriceRecord, validateServiceActivation } from '@shared/domain';
+import { todayIstYmd } from '@shared/utils/istPeriod';
 import { pool } from '../../db/pool';
 import { AppError } from '../../lib/errors';
 import { createActivityLog } from '../activityLogs/activityLogs.service';
@@ -32,6 +33,11 @@ export type CreateServiceInput = {
   unit: string;
   gstRatePercent: number;
   requiresAcceptanceCheck?: boolean;
+  initialPrice: {
+    standardPaise: number;
+    minimumPaise: number;
+    effectiveFrom: string;
+  };
 };
 
 export type PatchServiceInput = {
@@ -94,7 +100,22 @@ function assertAdmin(actor: RequestUser): void {
   }
 }
 
+async function hasPriceInEffectOnOrBefore(
+  serviceId: string,
+  onDate: string
+): Promise<boolean> {
+  const result = await pool.query(
+    `SELECT 1
+     FROM service_prices
+     WHERE service_id = $1 AND effective_from <= $2::date
+     LIMIT 1`,
+    [serviceId, onDate]
+  );
+  return (result.rowCount ?? 0) > 0;
+}
+
 export async function listServices(actor: RequestUser): Promise<ServiceListItem[]> {
+  const today = todayIstYmd();
   const result = await pool.query(
     `SELECT s.*,
             p.standard_paise,
@@ -104,13 +125,13 @@ export async function listServices(actor: RequestUser): Promise<ServiceListItem[
      LEFT JOIN LATERAL (
        SELECT standard_paise, minimum_paise, effective_from
        FROM service_prices
-       WHERE service_id = s.id
+       WHERE service_id = s.id AND effective_from <= $2::date
        ORDER BY effective_from DESC
        LIMIT 1
      ) p ON TRUE
      WHERE s.firm_id = $1
      ORDER BY s.name ASC`,
-    [DEFAULT_FIRM_ID]
+    [DEFAULT_FIRM_ID, today]
   );
 
   const isAdmin = actor.role === 'admin';
@@ -134,30 +155,82 @@ export async function createService(
   input: CreateServiceInput
 ): Promise<Service> {
   assertAdmin(actor);
-  const result = await pool.query(
-    `INSERT INTO services (
-       firm_id, name, family, billing_type, unit, gst_rate_percent, requires_acceptance_check, active
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,TRUE)
-     RETURNING *`,
-    [
-      DEFAULT_FIRM_ID,
-      input.name.trim(),
-      input.family,
-      input.billingType,
-      input.unit.trim(),
-      input.gstRatePercent,
-      input.requiresAcceptanceCheck === true,
-    ]
-  );
-  const created = mapServiceRow(result.rows[0] as Record<string, unknown>);
-  await createActivityLog({
-    leadId: 'system',
-    actorId: actor.id,
-    action: 'Service Created',
-    details: `Created service “${created.name}” (${created.family}, ${created.billingType}).`,
-    newValue: JSON.stringify(created),
+
+  const priceCheck = validatePriceRecord({
+    standardPaise: input.initialPrice.standardPaise,
+    minimumPaise: input.initialPrice.minimumPaise,
+    effectiveFrom: input.initialPrice.effectiveFrom,
   });
-  return created;
+  if (!priceCheck.ok) {
+    throw new AppError(priceCheck.error, 400);
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const serviceResult = await client.query(
+      `INSERT INTO services (
+         firm_id, name, family, billing_type, unit, gst_rate_percent, requires_acceptance_check, active
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,TRUE)
+       RETURNING *`,
+      [
+        DEFAULT_FIRM_ID,
+        input.name.trim(),
+        input.family,
+        input.billingType,
+        input.unit.trim(),
+        input.gstRatePercent,
+        input.requiresAcceptanceCheck === true,
+      ]
+    );
+    const created = mapServiceRow(serviceResult.rows[0] as Record<string, unknown>);
+
+    const priceResult = await client.query(
+      `INSERT INTO service_prices (
+         firm_id, service_id, standard_paise, minimum_paise, effective_from, created_by
+       ) VALUES ($1,$2,$3,$4,$5,$6)
+       RETURNING *`,
+      [
+        DEFAULT_FIRM_ID,
+        created.id,
+        input.initialPrice.standardPaise,
+        input.initialPrice.minimumPaise,
+        input.initialPrice.effectiveFrom,
+        actor.id,
+      ]
+    );
+    const price = mapPriceRow(priceResult.rows[0] as Record<string, unknown>);
+
+    await createActivityLog(
+      {
+        leadId: 'system',
+        actorId: actor.id,
+        action: 'Service Created',
+        details: `Created service "${created.name}" (${created.family}, ${created.billingType}).`,
+        newValue: JSON.stringify(created),
+      },
+      client
+    );
+    await createActivityLog(
+      {
+        leadId: 'system',
+        actorId: actor.id,
+        action: 'Service Price Added',
+        details: `Added price for "${created.name}" effective ${price.effectiveFrom}.`,
+        newValue: JSON.stringify(price),
+      },
+      client
+    );
+
+    await client.query('COMMIT');
+    return created;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export async function patchService(
@@ -174,6 +247,18 @@ export async function patchService(
     throw new AppError('Service not found', 404);
   }
   const before = mapServiceRow(existingRes.rows[0] as Record<string, unknown>);
+
+  if (input.active === true) {
+    const today = todayIstYmd();
+    const hasPrice = await hasPriceInEffectOnOrBefore(serviceId, today);
+    const gate = validateServiceActivation({
+      nextActive: true,
+      hasPriceInEffectOnOrBeforeToday: hasPrice,
+    });
+    if (!gate.ok) {
+      throw new AppError(gate.error, 400);
+    }
+  }
 
   const result = await pool.query(
     `UPDATE services SET
@@ -203,7 +288,7 @@ export async function patchService(
     leadId: 'system',
     actorId: actor.id,
     action: 'Service Updated',
-    details: `Updated service “${after.name}”.`,
+    details: `Updated service "${after.name}".`,
     oldValue: JSON.stringify(before),
     newValue: JSON.stringify(after),
   });
@@ -301,7 +386,7 @@ export async function addServicePrice(
     leadId: 'system',
     actorId: actor.id,
     action: 'Service Price Added',
-    details: `Added price for “${serviceName}” effective ${created.effectiveFrom}.`,
+    details: `Added price for "${serviceName}" effective ${created.effectiveFrom}.`,
     oldValue: latestEffectiveFrom
       ? JSON.stringify({ latestEffectiveFrom })
       : undefined,

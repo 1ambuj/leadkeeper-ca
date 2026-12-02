@@ -6,9 +6,12 @@ import {
   computeProposalTotals,
   formatRupees,
   getEffectivePrice,
+  rupeesStringToPaise,
   validateBelowMinimumReason,
   validatePriceRecord,
+  validateServiceActivation,
 } from './pricingRules';
+import { todayIstYmd } from '../utils/istPeriod';
 
 describe('getEffectivePrice', () => {
   const prices = [
@@ -144,5 +147,58 @@ describe('validatePriceRecord', () => {
       }).ok,
       true
     );
+  });
+});
+
+describe('rupeesStringToPaise', () => {
+  it('rejects more than two decimals, zero, and negative amounts', () => {
+    assert.equal(rupeesStringToPaise('12000.005'), null);
+    assert.equal(rupeesStringToPaise('0'), null);
+    assert.equal(rupeesStringToPaise('-5'), null);
+  });
+
+  it('accepts valid positive amounts', () => {
+    assert.equal(rupeesStringToPaise('0.30'), 30);
+    assert.equal(rupeesStringToPaise('5000.00'), 500_000);
+  });
+});
+
+describe('validateServiceActivation', () => {
+  it('allows deactivating always', () => {
+    assert.equal(
+      validateServiceActivation({
+        nextActive: false,
+        hasPriceInEffectOnOrBeforeToday: false,
+      }).ok,
+      true
+    );
+  });
+
+  it('rejects activating without a current price', () => {
+    const result = validateServiceActivation({
+      nextActive: true,
+      hasPriceInEffectOnOrBeforeToday: false,
+    });
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.match(result.error, /Add a price that is in effect today first/);
+    }
+  });
+
+  it('allows activating when a price is in effect today', () => {
+    assert.equal(
+      validateServiceActivation({
+        nextActive: true,
+        hasPriceInEffectOnOrBeforeToday: true,
+      }).ok,
+      true
+    );
+  });
+});
+
+describe('todayIstYmd', () => {
+  it('returns the Indian calendar date for a known instant', () => {
+    // 2026-03-31 22:00 UTC = 2026-04-01 03:30 IST
+    assert.equal(todayIstYmd(new Date('2026-03-31T22:00:00.000Z')), '2026-04-01');
   });
 });

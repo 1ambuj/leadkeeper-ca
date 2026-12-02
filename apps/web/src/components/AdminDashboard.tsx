@@ -48,10 +48,15 @@ import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
+  Clock,
   Download,
   ExternalLink,
+  Gauge,
   RefreshCw,
   ShieldAlert,
+  Target,
+  TrendingUp,
+  UserPlus,
 } from 'lucide-react';
 
 interface AdminDashboardProps {
@@ -62,19 +67,69 @@ interface AdminDashboardProps {
 }
 
 const weeklyChartConfig = {
-  forecast: { label: 'Forecast', color: 'var(--chart-2)' },
+  forecast: { label: 'Forecast', color: 'var(--chart-1)' },
   won: { label: 'Won', color: 'var(--chart-3)' },
 } satisfies ChartConfig;
 
 const funnelChartConfig = {
-  reached: { label: 'Reached', color: 'var(--chart-3)' },
+  reached: { label: 'Reached', color: 'var(--chart-2)' },
 } satisfies ChartConfig;
 
 const lostChartConfig = {
-  count: { label: 'Count', color: 'var(--chart-2)' },
+  count: { label: 'Count', color: 'var(--chart-5)' },
 } satisfies ChartConfig;
 
-function ProgressBar({ value }: { value: number | null }) {
+type KpiAccent = 'sky' | 'emerald' | 'indigo' | 'teal' | 'amber' | 'violet';
+
+const kpiAccent: Record<
+  KpiAccent,
+  { card: string; bar: string; label: string; iconWrap: string }
+> = {
+  sky: {
+    card: 'border-sky-200/80 bg-sky-50/50 dark:border-sky-900/50 dark:bg-sky-950/30',
+    bar: 'bg-sky-600 dark:bg-sky-400',
+    label: 'text-sky-800 dark:text-sky-300',
+    iconWrap: 'bg-sky-100 text-sky-700 dark:bg-sky-900/60 dark:text-sky-300',
+  },
+  emerald: {
+    card: 'border-emerald-200/80 bg-emerald-50/50 dark:border-emerald-900/50 dark:bg-emerald-950/30',
+    bar: 'bg-emerald-600 dark:bg-emerald-400',
+    label: 'text-emerald-800 dark:text-emerald-300',
+    iconWrap: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60 dark:text-emerald-300',
+  },
+  indigo: {
+    card: 'border-indigo-200/80 bg-indigo-50/50 dark:border-indigo-900/50 dark:bg-indigo-950/30',
+    bar: 'bg-indigo-600 dark:bg-indigo-400',
+    label: 'text-indigo-800 dark:text-indigo-300',
+    iconWrap: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300',
+  },
+  teal: {
+    card: 'border-teal-200/80 bg-teal-50/50 dark:border-teal-900/50 dark:bg-teal-950/30',
+    bar: 'bg-teal-600 dark:bg-teal-400',
+    label: 'text-teal-800 dark:text-teal-300',
+    iconWrap: 'bg-teal-100 text-teal-700 dark:bg-teal-900/60 dark:text-teal-300',
+  },
+  amber: {
+    card: 'border-amber-200/80 bg-amber-50/50 dark:border-amber-900/50 dark:bg-amber-950/30',
+    bar: 'bg-amber-500 dark:bg-amber-400',
+    label: 'text-amber-900 dark:text-amber-300',
+    iconWrap: 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-300',
+  },
+  violet: {
+    card: 'border-violet-200/80 bg-violet-50/50 dark:border-violet-900/50 dark:bg-violet-950/30',
+    bar: 'bg-violet-600 dark:bg-violet-400',
+    label: 'text-violet-800 dark:text-violet-300',
+    iconWrap: 'bg-violet-100 text-violet-700 dark:bg-violet-900/60 dark:text-violet-300',
+  },
+};
+
+function ProgressBar({
+  value,
+  barClass = 'bg-primary',
+}: {
+  value: number | null;
+  barClass?: string;
+}) {
   if (value == null) return null;
   return (
     <div
@@ -85,7 +140,7 @@ function ProgressBar({ value }: { value: number | null }) {
       aria-valuemax={100}
     >
       <div
-        className="h-full rounded-full bg-primary transition-[width]"
+        className={`h-full rounded-full transition-[width] ${barClass}`}
         style={{ width: `${Math.max(0, Math.min(100, value))}%` }}
       />
     </div>
@@ -93,8 +148,8 @@ function ProgressBar({ value }: { value: number | null }) {
 }
 
 function toneClass(tone: 'good' | 'warn' | 'bad' | 'neutral'): string {
-  if (tone === 'good') return 'text-foreground';
-  if (tone === 'warn') return 'text-muted-foreground';
+  if (tone === 'good') return 'text-emerald-700 dark:text-emerald-400';
+  if (tone === 'warn') return 'text-amber-700 dark:text-amber-400';
   if (tone === 'bad') return 'text-destructive';
   return 'text-muted-foreground';
 }
@@ -104,6 +159,36 @@ function toneIcon(tone: 'good' | 'warn' | 'bad' | 'neutral') {
   if (tone === 'bad') return <AlertCircle className="size-3.5 shrink-0" aria-hidden />;
   if (tone === 'warn') return <AlertTriangle className="size-3.5 shrink-0" aria-hidden />;
   return null;
+}
+
+function severityBadgeClass(severity: 'critical' | 'high' | 'warning'): string {
+  if (severity === 'critical') {
+    return 'border-transparent bg-rose-600 text-white dark:bg-rose-500';
+  }
+  if (severity === 'high') {
+    return 'border-transparent bg-amber-500 text-slate-950 dark:bg-amber-400 dark:text-slate-950';
+  }
+  return 'border-transparent bg-slate-200 text-slate-800 dark:bg-slate-600 dark:text-slate-100';
+}
+
+function SectionTitle({
+  title,
+  description,
+  accentClass,
+}: {
+  title: string;
+  description?: string;
+  accentClass: string;
+}) {
+  return (
+    <CardHeader className="border-b">
+      <div className="flex items-center gap-2">
+        <span className={`size-2.5 rounded-full ${accentClass}`} aria-hidden />
+        <CardTitle className="text-sm">{title}</CardTitle>
+      </div>
+      {description ? <CardDescription>{description}</CardDescription> : null}
+    </CardHeader>
+  );
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
@@ -301,18 +386,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const title = isAdmin ? 'Dashboard' : 'My stats';
 
+  /** Chart uses lakh-rupees so Y-axis labels stay short and don't clip. */
+  const paiseToLakh = (paise: number) =>
+    Math.round((paise / 10_000_000) * 10) / 10;
+
   const weeklyData = (data?.weekly ?? []).map((w) => ({
     label: w.labelStart.slice(5),
-    forecast: Math.round(w.forecastPaise / 100),
-    won: Math.round(w.wonValuePaise / 100),
+    forecast: paiseToLakh(w.forecastPaise),
+    won: paiseToLakh(w.wonValuePaise),
+    forecastLabel: shortRupees(w.forecastPaise),
+    wonLabel: shortRupees(w.wonValuePaise),
   }));
 
-  const paceLineRupees =
+  const paceLineLakh =
     data?.won.targetValuePaise != null && data.period.days > 0
-      ? Math.round(
-          (data.won.targetValuePaise * data.period.elapsedDays) /
-            data.period.days /
-            100
+      ? paiseToLakh(
+          Math.round(
+            (data.won.targetValuePaise * data.period.elapsedDays) /
+              data.period.days
+          )
         )
       : null;
 
@@ -455,9 +547,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
         {!loading && data && (
           <>
-            <Card size="sm">
+            <Card size="sm" className={kpiAccent.sky.card}>
               <CardHeader>
-                <CardDescription>New leads</CardDescription>
+                <div className="flex items-center justify-between gap-2">
+                  <CardDescription className={kpiAccent.sky.label}>New leads</CardDescription>
+                  <span className={`rounded-md p-1 ${kpiAccent.sky.iconWrap}`}>
+                    <UserPlus className="size-3.5" aria-hidden />
+                  </span>
+                </div>
                 <CardTitle className="text-2xl tabular-nums">
                   {data.newLeads.count}
                   {data.newLeads.target != null ? (
@@ -492,13 +589,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </span>
                   </p>
                 )}
-                <ProgressBar value={kpiProgress(data.newLeads.count, data.newLeads.target)} />
+                <ProgressBar
+                  value={kpiProgress(data.newLeads.count, data.newLeads.target)}
+                  barClass={kpiAccent.sky.bar}
+                />
               </CardHeader>
             </Card>
 
-            <Card size="sm">
+            <Card size="sm" className={kpiAccent.emerald.card}>
               <CardHeader>
-                <CardDescription>Won value</CardDescription>
+                <div className="flex items-center justify-between gap-2">
+                  <CardDescription className={kpiAccent.emerald.label}>Won value</CardDescription>
+                  <span className={`rounded-md p-1 ${kpiAccent.emerald.iconWrap}`}>
+                    <Target className="size-3.5" aria-hidden />
+                  </span>
+                </div>
                 <CardTitle className="text-2xl tabular-nums">
                   {shortRupees(data.won.valuePaise)}
                   {data.won.targetValuePaise != null ? (
@@ -520,13 +625,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 )}
                 <ProgressBar
                   value={kpiProgress(data.won.valuePaise, data.won.targetValuePaise)}
+                  barClass={kpiAccent.emerald.bar}
                 />
               </CardHeader>
             </Card>
 
-            <Card size="sm">
+            <Card size="sm" className={kpiAccent.indigo.card}>
               <CardHeader>
-                <CardDescription>Forecast</CardDescription>
+                <div className="flex items-center justify-between gap-2">
+                  <CardDescription className={kpiAccent.indigo.label}>Forecast</CardDescription>
+                  <span className={`rounded-md p-1 ${kpiAccent.indigo.iconWrap}`}>
+                    <TrendingUp className="size-3.5" aria-hidden />
+                  </span>
+                </div>
                 <CardTitle className="text-2xl tabular-nums">
                   {shortRupees(data.forecast.weightedPaise)}
                 </CardTitle>
@@ -539,9 +650,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </CardHeader>
             </Card>
 
-            <Card size="sm">
+            <Card size="sm" className={kpiAccent.teal.card}>
               <CardHeader>
-                <CardDescription>On-time follow-ups</CardDescription>
+                <div className="flex items-center justify-between gap-2">
+                  <CardDescription className={kpiAccent.teal.label}>
+                    On-time follow-ups
+                  </CardDescription>
+                  <span className={`rounded-md p-1 ${kpiAccent.teal.iconWrap}`}>
+                    <CheckCircle2 className="size-3.5" aria-hidden />
+                  </span>
+                </div>
                 <CardTitle className="text-2xl tabular-nums">
                   {formatPct(data.onTimeFollowUps.rate)}
                 </CardTitle>
@@ -550,13 +668,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     ? 'No data'
                     : `${data.onTimeFollowUps.numerator} of ${data.onTimeFollowUps.denominator} due`}
                 </p>
-                <ProgressBar value={data.onTimeFollowUps.rate} />
+                <ProgressBar
+                  value={data.onTimeFollowUps.rate}
+                  barClass={kpiAccent.teal.bar}
+                />
               </CardHeader>
             </Card>
 
-            <Card size="sm">
+            <Card size="sm" className={kpiAccent.amber.card}>
               <CardHeader>
-                <CardDescription>First response</CardDescription>
+                <div className="flex items-center justify-between gap-2">
+                  <CardDescription className={kpiAccent.amber.label}>
+                    First response
+                  </CardDescription>
+                  <span className={`rounded-md p-1 ${kpiAccent.amber.iconWrap}`}>
+                    <Clock className="size-3.5" aria-hidden />
+                  </span>
+                </div>
                 <CardTitle className="text-2xl tabular-nums">
                   {formatHours(frMedian)}
                 </CardTitle>
@@ -575,13 +703,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       ? null
                       : Math.min(100, Math.round((frMedian / frLimit) * 100))
                   }
+                  barClass={kpiAccent.amber.bar}
                 />
               </CardHeader>
             </Card>
 
-            <Card size="sm">
+            <Card size="sm" className={kpiAccent.violet.card}>
               <CardHeader>
-                <CardDescription>Pipeline coverage</CardDescription>
+                <div className="flex items-center justify-between gap-2">
+                  <CardDescription className={kpiAccent.violet.label}>
+                    Pipeline coverage
+                  </CardDescription>
+                  <span className={`rounded-md p-1 ${kpiAccent.violet.iconWrap}`}>
+                    <Gauge className="size-3.5" aria-hidden />
+                  </span>
+                </div>
                 <CardTitle className="text-2xl tabular-nums">
                   {coverageLabel(data.pipelineCoverage)}
                 </CardTitle>
@@ -596,15 +732,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {/* Middle: attention + weekly */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <Card>
-          <CardHeader className="border-b">
-            <CardTitle className="text-sm">Needs attention</CardTitle>
-            <CardDescription>
-              {data
+        <Card className="border-rose-200/70 dark:border-rose-900/40">
+          <SectionTitle
+            title="Needs attention"
+            description={
+              data
                 ? `${data.needsAttention.total} item${data.needsAttention.total === 1 ? '' : 's'}`
-                : '—'}
-            </CardDescription>
-          </CardHeader>
+                : '—'
+            }
+            accentClass="bg-rose-500"
+          />
           <CardContent className="pt-3">
             {loading && (
               <div className="space-y-2">
@@ -628,15 +765,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       className="flex items-start gap-2 py-2.5 text-xs"
                     >
                       <Badge
-                        variant={
-                          item.severity === 'critical'
-                            ? 'destructive'
-                            : item.severity === 'high'
-                              ? 'secondary'
-                              : 'outline'
-                        }
-                        className="shrink-0 capitalize"
+                        className={`shrink-0 capitalize ${severityBadgeClass(item.severity)}`}
                       >
+                        {item.severity === 'critical' && (
+                          <ShieldAlert className="size-3 mr-1" aria-hidden />
+                        )}
+                        {item.severity === 'high' && (
+                          <AlertTriangle className="size-3 mr-1" aria-hidden />
+                        )}
                         {item.severity === 'warning' ? 'Watch' : item.severity}
                       </Badge>
                       <div className="min-w-0 flex-1">
@@ -712,11 +848,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader className="border-b">
-            <CardTitle className="text-sm">Forecast and won, by week</CardTitle>
-            <CardDescription>Rupees · grouped bars</CardDescription>
-          </CardHeader>
+        <Card className="border-sky-200/70 dark:border-sky-900/40">
+          <SectionTitle
+            title="Forecast and won, by week"
+            description="Rupees · grouped bars"
+            accentClass="bg-sky-500"
+          />
           <CardContent className="pt-3">
             {loading && <Skeleton className="h-48 w-full" />}
             {!loading && weeklyData.length === 0 && (
@@ -724,17 +861,46 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             )}
             {!loading && weeklyData.length > 0 && (
               <>
-                <ChartContainer config={weeklyChartConfig} className="aspect-[16/9] w-full">
-                  <BarChart data={weeklyData} accessibilityLayer>
+                <ChartContainer
+                  config={weeklyChartConfig}
+                  className="aspect-[16/9] w-full min-h-[220px]"
+                >
+                  <BarChart
+                    data={weeklyData}
+                    accessibilityLayer
+                    margin={{ top: 8, right: 12, left: 4, bottom: 0 }}
+                  >
                     <CartesianGrid vertical={false} />
                     <XAxis dataKey="label" tickLine={false} axisLine={false} />
-                    <YAxis tickLine={false} axisLine={false} width={48} />
-                    <ChartTooltip content={<ChartTooltipContent />} />
+                    <YAxis
+                      tickLine={false}
+                      axisLine={false}
+                      width={52}
+                      tickMargin={6}
+                      tickFormatter={(v) => `₹${v}L`}
+                      domain={[0, 'auto']}
+                    />
+                    <ChartTooltip
+                      content={
+                        <ChartTooltipContent
+                          formatter={(value, name) => (
+                            <div className="flex w-full items-center justify-between gap-4">
+                              <span className="text-muted-foreground">
+                                {name === 'forecast' ? 'Forecast' : 'Won'}
+                              </span>
+                              <span className="font-mono font-medium tabular-nums text-foreground">
+                                ₹{value}L
+                              </span>
+                            </div>
+                          )}
+                        />
+                      }
+                    />
                     <Bar dataKey="forecast" fill="var(--color-forecast)" radius={2} />
                     <Bar dataKey="won" fill="var(--color-won)" radius={2} />
-                    {paceLineRupees != null && (
+                    {paceLineLakh != null && (
                       <ReferenceLine
-                        y={paceLineRupees}
+                        y={paceLineLakh}
                         stroke="var(--foreground)"
                         strokeDasharray="4 4"
                         label={{ value: 'Pace', position: 'insideTopRight', fontSize: 10 }}
@@ -743,24 +909,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </BarChart>
                 </ChartContainer>
                 <p className="sr-only">
-                  Weekly forecast versus won values in rupees
-                  {paceLineRupees != null ? `, with target pace line at ${paceLineRupees}` : ''}.
+                  Weekly forecast versus won values in lakhs of rupees
+                  {paceLineLakh != null
+                    ? `, with target pace line at ₹${paceLineLakh}L`
+                    : ''}
+                  .
                 </p>
                 <table className="mt-2 w-full text-[11px] text-muted-foreground">
                   <caption className="sr-only">Weekly forecast and won</caption>
                   <thead>
                     <tr className="text-left">
                       <th className="py-1 font-medium">Week</th>
-                      <th className="py-1 font-medium">Forecast ₹</th>
-                      <th className="py-1 font-medium">Won ₹</th>
+                      <th className="py-1 font-medium">Forecast</th>
+                      <th className="py-1 font-medium">Won</th>
                     </tr>
                   </thead>
                   <tbody>
                     {weeklyData.map((w) => (
                       <tr key={w.label} className="border-t border-border">
                         <td className="py-1">{w.label}</td>
-                        <td className="py-1 tabular-nums">{w.forecast}</td>
-                        <td className="py-1 tabular-nums">{w.won}</td>
+                        <td className="py-1 tabular-nums">{w.forecastLabel}</td>
+                        <td className="py-1 tabular-nums">{w.wonLabel}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -773,11 +942,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {/* Lower grid */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 xl:grid-cols-4">
-        <Card className="xl:col-span-1">
-          <CardHeader className="border-b">
-            <CardTitle className="text-sm">Funnel</CardTitle>
-            <CardDescription>Cohort created in period</CardDescription>
-          </CardHeader>
+        <Card className="xl:col-span-1 border-indigo-200/70 dark:border-indigo-900/40">
+          <SectionTitle
+            title="Funnel"
+            description="Cohort created in period"
+            accentClass="bg-indigo-500"
+          />
           <CardContent className="pt-3">
             {loading && <Skeleton className="h-40 w-full" />}
             {!loading && funnelData.every((f) => f.reached === 0) && (
@@ -788,16 +958,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {!loading && funnelData.some((f) => f.reached > 0) && (
               <>
                 <ChartContainer config={funnelChartConfig} className="aspect-[4/3] w-full">
-                  <BarChart data={funnelData} layout="vertical" accessibilityLayer>
+                  <BarChart
+                    data={funnelData}
+                    layout="vertical"
+                    accessibilityLayer
+                    margin={{ top: 4, right: 36, left: 4, bottom: 4 }}
+                  >
                     <CartesianGrid horizontal={false} />
                     <XAxis type="number" hide />
                     <YAxis
                       type="category"
                       dataKey="stage"
-                      width={100}
+                      width={108}
                       tickLine={false}
                       axisLine={false}
                       tick={{ fontSize: 10 }}
+                      tickMargin={4}
                     />
                     <ChartTooltip content={<ChartTooltipContent />} />
                     <Bar dataKey="reached" fill="var(--color-reached)" radius={2}>
@@ -824,11 +1000,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </Card>
 
         {isAdmin && (
-          <Card>
-            <CardHeader className="border-b">
-              <CardTitle className="text-sm">On-time follow-ups by consultant</CardTitle>
-              <CardDescription>Discipline for the period</CardDescription>
-            </CardHeader>
+          <Card className="border-teal-200/70 dark:border-teal-900/40">
+            <SectionTitle
+              title="On-time follow-ups by consultant"
+              description="Discipline for the period"
+              accentClass="bg-teal-500"
+            />
             <CardContent className="pt-3 space-y-3">
               {loading && <Skeleton className="h-32 w-full" />}
               {!loading && (data?.discipline.length ?? 0) === 0 && (
@@ -848,7 +1025,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         {formatPct(row.onTimePct)}
                       </span>
                     </div>
-                    <ProgressBar value={row.onTimePct} />
+                    <ProgressBar value={row.onTimePct} barClass={kpiAccent.teal.bar} />
                     <p className="text-[10px] text-muted-foreground">
                       {row.overdueNow} overdue · {row.noNextStep} no next step · {row.openLeads}{' '}
                       open
@@ -859,11 +1036,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </Card>
         )}
 
-        <Card className={isAdmin ? '' : 'xl:col-span-1'}>
-          <CardHeader className="border-b">
-            <CardTitle className="text-sm">Sources and referrers</CardTitle>
-            <CardDescription>Created in period</CardDescription>
-          </CardHeader>
+        <Card
+          className={`${isAdmin ? '' : 'xl:col-span-1'} border-violet-200/70 dark:border-violet-900/40`}
+        >
+          <SectionTitle
+            title="Sources and referrers"
+            description="Created in period"
+            accentClass="bg-violet-500"
+          />
           <CardContent className="pt-3 overflow-x-auto">
             {loading && <Skeleton className="h-32 w-full" />}
             {!loading && data && (
@@ -911,11 +1091,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader className="border-b">
-            <CardTitle className="text-sm">Lost reasons</CardTitle>
-            <CardDescription>Closed in period</CardDescription>
-          </CardHeader>
+        <Card className="border-rose-200/70 dark:border-rose-900/40">
+          <SectionTitle
+            title="Lost reasons"
+            description="Closed in period"
+            accentClass="bg-rose-500"
+          />
           <CardContent className="pt-3">
             {loading && <Skeleton className="h-32 w-full" />}
             {!loading && lostData.length === 0 && (
@@ -962,8 +1143,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       </div>
 
       {!loading && data && (data.dataQuality.openNoFee > 0 || data.dataQuality.flags.length > 0) && (
-        <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-          <ShieldAlert className="size-3.5 mt-0.5 shrink-0" aria-hidden />
+        <div className="flex items-start gap-2 rounded-lg border border-amber-300/70 bg-amber-50/80 px-3 py-2 text-xs text-amber-950 dark:border-amber-800/50 dark:bg-amber-950/40 dark:text-amber-100">
+          <ShieldAlert className="size-3.5 mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
           <p>
             Data quality:{' '}
             {data.dataQuality.openNoFee > 0 && (

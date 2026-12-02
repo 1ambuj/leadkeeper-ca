@@ -91,7 +91,13 @@ app.use((_req, _res, next) => {
 
 app.use(errorHandler);
 
-app.listen(env.PORT, () => {
-  console.log(`server is running on port ${env.PORT}`);
+export default app;
+
+if (process.env.VERCEL) {
   startReminderScheduler();
-});
+} else {
+  app.listen(env.PORT, () => {
+    console.log(`server is running on port ${env.PORT}`);
+    startReminderScheduler();
+  });
+}

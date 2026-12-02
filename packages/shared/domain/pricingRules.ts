@@ -161,12 +161,33 @@ export function rupeesStringToPaise(raw: string): number | null {
     .replace(/^₹/, '')
     .trim();
   if (!cleaned) return null;
+  // Reject signed amounts and more than two decimal places (no silent rounding).
   if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
   const [wholePart, fracPart = ''] = cleaned.split('.');
   const frac = `${fracPart}00`.slice(0, 2);
   const paise = BigInt(wholePart || '0') * 100n + BigInt(frac || '0');
+  if (paise <= 0n) return null;
   if (paise > BigInt(Number.MAX_SAFE_INTEGER)) return null;
   return Number(paise);
+}
+
+/** Message when activating a service that has no price in effect today (IST). */
+export const SERVICE_ACTIVATE_NEEDS_PRICE =
+  'Add a price that is in effect today first';
+
+/**
+ * Deactivating is always allowed. Activating requires a price with
+ * effective_from on or before today (caller supplies the IST “today” check).
+ */
+export function validateServiceActivation(input: {
+  nextActive: boolean;
+  hasPriceInEffectOnOrBeforeToday: boolean;
+}): { ok: true } | { ok: false; error: string } {
+  if (!input.nextActive) return { ok: true };
+  if (!input.hasPriceInEffectOnOrBeforeToday) {
+    return { ok: false, error: SERVICE_ACTIVATE_NEEDS_PRICE };
+  }
+  return { ok: true };
 }
 
 /** Format paise as ₹ with Indian grouping and two decimal places. */

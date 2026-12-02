@@ -1,9 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { formatRupees } from '@shared/domain';
+import { formatRupees, rupeesStringToPaise } from '@shared/domain';
 import type { ServiceBillingType, ServiceFamily, ServicePrice } from '@shared/types';
-import { IndianRupee, Loader2, Plus, Search } from 'lucide-react';
+import { addCalendarDays, todayIstYmd } from '@shared/utils/istPeriod';
+import { IndianRupee, Loader2, MoreHorizontal, Plus, Search } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -33,26 +40,28 @@ const FAMILIES: Array<ServiceFamily | 'All'> = [
 
 const BILLING_TYPES: ServiceBillingType[] = ['One-time', 'Monthly', 'Yearly'];
 
-function rupeesToPaise(raw: string): number | null {
-  const cleaned = raw.replace(/,/g, '').trim();
-  if (!cleaned) return null;
-  const n = Number(cleaned);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  return Math.round(n * 100);
-}
-
-function paiseToRupeeInput(paise: number | null | undefined): string {
-  if (paise == null) return '';
-  return (paise / 100).toFixed(2);
-}
-
-const emptyServiceForm = {
+const emptyServiceForm = () => ({
   name: '',
   family: 'Recurring' as ServiceFamily,
   billingType: 'Monthly' as ServiceBillingType,
   unit: '',
   gstRatePercent: '18',
-};
+  requiresAcceptanceCheck: false,
+  effectiveFrom: todayIstYmd(),
+  standardRupees: '',
+  minimumRupees: '',
+});
+
+function parsePositiveRupees(raw: string): { ok: true; paise: number } | { ok: false; error: string } {
+  const paise = rupeesStringToPaise(raw);
+  if (paise == null) {
+    return {
+      ok: false,
+      error: 'Enter a valid amount greater than zero with at most two decimal places.',
+    };
+  }
+  return { ok: true, paise };
+}
 
 export const ServicesPricesScreen: React.FC = () => {
   const [services, setServices] = useState<ServiceListItem[]>([]);
@@ -72,7 +81,7 @@ export const ServicesPricesScreen: React.FC = () => {
   const [savingService, setSavingService] = useState(false);
 
   const [priceForm, setPriceForm] = useState({
-    effectiveFrom: '',
+    effectiveFrom: todayIstYmd(),
     standardRupees: '',
     minimumRupees: '',
   });
@@ -100,6 +109,18 @@ export const ServicesPricesScreen: React.FC = () => {
   const selected = useMemo(
     () => services.find((s) => s.id === selectedId) ?? null,
     [services, selectedId]
+  );
+
+  const latestPriceDate = useMemo(() => {
+    if (history.length === 0) return null;
+    return history.reduce((latest, row) =>
+      row.effectiveFrom > latest ? row.effectiveFrom : latest
+    , history[0].effectiveFrom);
+  }, [history]);
+
+  const minNewPriceDate = useMemo(
+    () => (latestPriceDate ? addCalendarDays(latestPriceDate, 1) : undefined),
+    [latestPriceDate]
   );
 
   const filtered = useMemo(() => {
@@ -138,9 +159,25 @@ export const ServicesPricesScreen: React.FC = () => {
     void loadHistory(selectedId);
   }, [selectedId, loadHistory]);
 
+  useEffect(() => {
+    if (!selectedId) return;
+    const nextDefault = minNewPriceDate && minNewPriceDate > todayIstYmd()
+      ? minNewPriceDate
+      : todayIstYmd();
+    setPriceForm((prev) => ({
+      ...prev,
+      effectiveFrom: prev.effectiveFrom && (!minNewPriceDate || prev.effectiveFrom >= minNewPriceDate)
+        ? prev.effectiveFrom
+        : nextDefault,
+      standardRupees: '',
+      minimumRupees: '',
+    }));
+    setPriceError(null);
+  }, [selectedId, minNewPriceDate]);
+
   const openCreate = () => {
     setEditingId(null);
-    setServiceForm(emptyServiceForm);
+    setServiceForm(emptyServiceForm());
     setServiceFormError(null);
     setShowServiceForm(true);
   };
@@ -148,11 +185,13 @@ export const ServicesPricesScreen: React.FC = () => {
   const openEdit = (row: ServiceListItem) => {
     setEditingId(row.id);
     setServiceForm({
+      ...emptyServiceForm(),
       name: row.name,
       family: row.family,
       billingType: row.billingType,
       unit: row.unit,
       gstRatePercent: String(row.gstRatePercent),
+      requiresAcceptanceCheck: row.requiresAcceptanceCheck,
     });
     setServiceFormError(null);
     setShowServiceForm(true);
@@ -170,19 +209,54 @@ export const ServicesPricesScreen: React.FC = () => {
       setServiceFormError('GST rate must be zero or greater.');
       return;
     }
+
     setSavingService(true);
     try {
-      const payload = {
-        name: serviceForm.name.trim(),
-        family: serviceForm.family,
-        billingType: serviceForm.billingType,
-        unit: serviceForm.unit.trim(),
-        gstRatePercent: gst,
-      };
       if (editingId) {
-        await patchService(editingId, payload);
+        await patchService(editingId, {
+          name: serviceForm.name.trim(),
+          family: serviceForm.family,
+          billingType: serviceForm.billingType,
+          unit: serviceForm.unit.trim(),
+          gstRatePercent: gst,
+          requiresAcceptanceCheck: serviceForm.requiresAcceptanceCheck,
+        });
       } else {
-        const created = await createService(payload);
+        const standard = parsePositiveRupees(serviceForm.standardRupees);
+        const minimum = parsePositiveRupees(serviceForm.minimumRupees);
+        if (!serviceForm.effectiveFrom) {
+          setServiceFormError('Effective from is required.');
+          setSavingService(false);
+          return;
+        }
+        if (!standard.ok) {
+          setServiceFormError(`Standard price: ${standard.error}`);
+          setSavingService(false);
+          return;
+        }
+        if (!minimum.ok) {
+          setServiceFormError(`Minimum price: ${minimum.error}`);
+          setSavingService(false);
+          return;
+        }
+        if (minimum.paise > standard.paise) {
+          setServiceFormError('Minimum cannot be above the standard price.');
+          setSavingService(false);
+          return;
+        }
+        const created = await createService({
+          name: serviceForm.name.trim(),
+          family: serviceForm.family,
+          billingType: serviceForm.billingType,
+          unit: serviceForm.unit.trim(),
+          gstRatePercent: gst,
+          requiresAcceptanceCheck: serviceForm.requiresAcceptanceCheck,
+          initialPrice: {
+            standardPaise: standard.paise,
+            minimumPaise: minimum.paise,
+            effectiveFrom: serviceForm.effectiveFrom,
+          },
+        });
         setSelectedId(created.id);
       }
       setShowServiceForm(false);
@@ -207,34 +281,61 @@ export const ServicesPricesScreen: React.FC = () => {
     e.preventDefault();
     if (!selectedId) return;
     setPriceError(null);
-    const standardPaise = rupeesToPaise(priceForm.standardRupees);
-    const minimumPaise = rupeesToPaise(priceForm.minimumRupees);
+
     if (!priceForm.effectiveFrom) {
       setPriceError('Effective from is required.');
       return;
     }
-    if (standardPaise == null || minimumPaise == null) {
-      setPriceError('Enter valid standard and minimum prices in rupees.');
+    if (latestPriceDate && priceForm.effectiveFrom <= latestPriceDate) {
+      setPriceError(
+        `Effective from must be after the latest price (${latestPriceDate}).`
+      );
       return;
     }
-    if (minimumPaise > standardPaise) {
+
+    const standard = parsePositiveRupees(priceForm.standardRupees);
+    const minimum = parsePositiveRupees(priceForm.minimumRupees);
+    if (!standard.ok) {
+      setPriceError(`Standard price: ${standard.error}`);
+      return;
+    }
+    if (!minimum.ok) {
+      setPriceError(`Minimum price: ${minimum.error}`);
+      return;
+    }
+    if (minimum.paise > standard.paise) {
       setPriceError('Minimum cannot be above the standard price.');
       return;
     }
+
     setSavingPrice(true);
     try {
       await addServicePrice(selectedId, {
-        standardPaise,
-        minimumPaise,
+        standardPaise: standard.paise,
+        minimumPaise: minimum.paise,
         effectiveFrom: priceForm.effectiveFrom,
       });
-      setPriceForm({ effectiveFrom: '', standardRupees: '', minimumRupees: '' });
+      setPriceForm({
+        effectiveFrom: addCalendarDays(priceForm.effectiveFrom, 1),
+        standardRupees: '',
+        minimumRupees: '',
+      });
       await Promise.all([refresh(), loadHistory(selectedId)]);
     } catch (err) {
       setPriceError(err instanceof Error ? err.message : 'Could not save price.');
     } finally {
       setSavingPrice(false);
     }
+  };
+
+  const statusBadge = (row: ServiceListItem) => {
+    if (!row.active) {
+      return <Badge variant="outline">Inactive</Badge>;
+    }
+    if (row.standardPaise == null) {
+      return <Badge variant="outline">No price</Badge>;
+    }
+    return <Badge variant="secondary">Active</Badge>;
   };
 
   return (
@@ -295,70 +396,67 @@ export const ServicesPricesScreen: React.FC = () => {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-          <div className="overflow-hidden rounded-xl border bg-card xl:col-span-2">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
-                  <tr>
-                    <th className="px-3 py-2.5 font-medium">Service</th>
-                    <th className="px-3 py-2.5 font-medium">Family</th>
-                    <th className="px-3 py-2.5 font-medium">Billing</th>
-                    <th className="px-3 py-2.5 font-medium">Unit</th>
-                    <th className="px-3 py-2.5 font-medium">GST %</th>
-                    <th className="px-3 py-2.5 font-medium">Standard</th>
-                    <th className="px-3 py-2.5 font-medium">Minimum</th>
-                    <th className="px-3 py-2.5 font-medium">Status</th>
-                    <th className="px-3 py-2.5 font-medium" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {filtered.map((row) => {
-                    const selectedRow = row.id === selectedId;
-                    return (
-                      <tr
-                        key={row.id}
-                        className={`cursor-pointer transition ${
-                          selectedRow ? 'bg-primary/10' : 'hover:bg-muted/40'
-                        }`}
-                        onClick={() => setSelectedId(row.id)}
-                      >
-                        <td className="px-3 py-2.5">
-                          <div className="font-medium text-foreground">{row.name}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {row.billingType}, GST {row.gstRatePercent}%
-                          </div>
-                        </td>
-                        <td className="px-3 py-2.5 text-muted-foreground">{row.family}</td>
-                        <td className="px-3 py-2.5 text-muted-foreground">{row.billingType}</td>
-                        <td className="px-3 py-2.5 text-muted-foreground">{row.unit}</td>
-                        <td className="px-3 py-2.5 text-muted-foreground">{row.gstRatePercent}</td>
-                        <td className="px-3 py-2.5 font-medium">
-                          {row.standardPaise != null ? formatRupees(row.standardPaise) : '—'}
-                        </td>
-                        <td className="px-3 py-2.5 font-medium">
-                          {row.minimumPaise != null ? formatRupees(row.minimumPaise) : '—'}
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <Badge variant={row.active ? 'secondary' : 'outline'}>
-                            {row.active ? 'Active' : 'Inactive'}
-                          </Badge>
-                        </td>
-                        <td className="px-3 py-2.5">
-                          <div className="flex flex-wrap gap-1" onClick={(e) => e.stopPropagation()}>
-                            <Button size="xs" variant="outline" onClick={() => openEdit(row)}>
+          <div className="rounded-xl border bg-card xl:col-span-2">
+            <table className="w-full table-fixed text-left text-sm">
+              <thead className="border-b bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
+                <tr>
+                  <th className="w-[32%] px-3 py-2.5 font-medium">Service</th>
+                  <th className="w-[14%] px-3 py-2.5 font-medium">Family</th>
+                  <th className="w-[12%] px-3 py-2.5 font-medium">Unit</th>
+                  <th className="w-[14%] px-3 py-2.5 font-medium">Standard</th>
+                  <th className="w-[14%] px-3 py-2.5 font-medium">Minimum</th>
+                  <th className="w-[10%] px-3 py-2.5 font-medium">Status</th>
+                  <th className="w-[4%] px-2 py-2.5 font-medium" />
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {filtered.map((row) => {
+                  const selectedRow = row.id === selectedId;
+                  return (
+                    <tr
+                      key={row.id}
+                      className={`cursor-pointer transition ${
+                        selectedRow ? 'bg-primary/10' : 'hover:bg-muted/40'
+                      }`}
+                      onClick={() => setSelectedId(row.id)}
+                    >
+                      <td className="px-3 py-2.5">
+                        <div className="truncate font-medium text-foreground">{row.name}</div>
+                        <div className="truncate text-xs text-muted-foreground">
+                          {row.billingType}, GST {row.gstRatePercent}%
+                        </div>
+                      </td>
+                      <td className="truncate px-3 py-2.5 text-muted-foreground">{row.family}</td>
+                      <td className="truncate px-3 py-2.5 text-muted-foreground">{row.unit}</td>
+                      <td className="px-3 py-2.5 font-medium">
+                        {row.standardPaise != null ? formatRupees(row.standardPaise) : '—'}
+                      </td>
+                      <td className="px-3 py-2.5 font-medium">
+                        {row.minimumPaise != null ? formatRupees(row.minimumPaise) : '—'}
+                      </td>
+                      <td className="px-3 py-2.5">{statusBadge(row)}</td>
+                      <td className="px-2 py-2.5" onClick={(e) => e.stopPropagation()}>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button size="icon-xs" variant="ghost" aria-label="Actions">
+                              <MoreHorizontal className="size-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => openEdit(row)}>
                               Edit
-                            </Button>
-                            <Button size="xs" variant="ghost" onClick={() => void toggleActive(row)}>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => void toggleActive(row)}>
                               {row.active ? 'Deactivate' : 'Activate'}
-                            </Button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
 
           <div className="space-y-4">
@@ -407,51 +505,58 @@ export const ServicesPricesScreen: React.FC = () => {
               </p>
             </div>
 
-            <form onSubmit={savePrice} className="space-y-3 rounded-xl border bg-card p-4">
-              <h2 className="text-sm font-semibold text-foreground">Add new price</h2>
-              <div className="space-y-1.5">
-                <Label htmlFor="effective-from">Effective from</Label>
-                <Input
-                  id="effective-from"
-                  type="date"
-                  value={priceForm.effectiveFrom}
-                  onChange={(e) =>
-                    setPriceForm((prev) => ({ ...prev, effectiveFrom: e.target.value }))
-                  }
-                  disabled={!selected}
-                />
+            {!selected ? (
+              <div className="rounded-xl border bg-card p-4">
+                <h2 className="text-sm font-semibold text-foreground">Add new price</h2>
+                <p className="mt-2 text-sm text-muted-foreground">Select a service</p>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="standard-price">Standard price, ₹</Label>
-                <Input
-                  id="standard-price"
-                  inputMode="decimal"
-                  placeholder={paiseToRupeeInput(selected?.standardPaise)}
-                  value={priceForm.standardRupees}
-                  onChange={(e) =>
-                    setPriceForm((prev) => ({ ...prev, standardRupees: e.target.value }))
-                  }
-                  disabled={!selected}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="minimum-price">Minimum price, ₹</Label>
-                <Input
-                  id="minimum-price"
-                  inputMode="decimal"
-                  placeholder={paiseToRupeeInput(selected?.minimumPaise)}
-                  value={priceForm.minimumRupees}
-                  onChange={(e) =>
-                    setPriceForm((prev) => ({ ...prev, minimumRupees: e.target.value }))
-                  }
-                  disabled={!selected}
-                />
-              </div>
-              {priceError && <p className="text-sm text-destructive">{priceError}</p>}
-              <Button type="submit" className="w-full" disabled={!selected || savingPrice}>
-                {savingPrice ? 'Saving…' : 'Save price'}
-              </Button>
-            </form>
+            ) : (
+              <form onSubmit={savePrice} className="space-y-3 rounded-xl border bg-card p-4">
+                <h2 className="text-sm font-semibold text-foreground">
+                  Add new price for {selected.name}
+                </h2>
+                <div className="space-y-1.5">
+                  <Label htmlFor="effective-from">Effective from</Label>
+                  <Input
+                    id="effective-from"
+                    type="date"
+                    value={priceForm.effectiveFrom}
+                    min={minNewPriceDate}
+                    onChange={(e) =>
+                      setPriceForm((prev) => ({ ...prev, effectiveFrom: e.target.value }))
+                    }
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="standard-price">Standard price, ₹</Label>
+                  <Input
+                    id="standard-price"
+                    inputMode="decimal"
+                    placeholder="e.g. 5000 or 5000.00"
+                    value={priceForm.standardRupees}
+                    onChange={(e) =>
+                      setPriceForm((prev) => ({ ...prev, standardRupees: e.target.value }))
+                    }
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="minimum-price">Minimum price, ₹</Label>
+                  <Input
+                    id="minimum-price"
+                    inputMode="decimal"
+                    placeholder="e.g. 3500 or 3500.00"
+                    value={priceForm.minimumRupees}
+                    onChange={(e) =>
+                      setPriceForm((prev) => ({ ...prev, minimumRupees: e.target.value }))
+                    }
+                  />
+                </div>
+                {priceError && <p className="text-sm text-destructive">{priceError}</p>}
+                <Button type="submit" className="w-full" disabled={savingPrice}>
+                  {savingPrice ? 'Saving…' : 'Save price'}
+                </Button>
+              </form>
+            )}
           </div>
         </div>
       )}
@@ -460,7 +565,7 @@ export const ServicesPricesScreen: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 p-4 backdrop-blur-sm">
           <form
             onSubmit={saveService}
-            className="w-full max-w-md space-y-4 rounded-xl border bg-card p-5 shadow-lg"
+            className="max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-xl border bg-card p-5 shadow-lg"
           >
             <h2 className="text-base font-semibold">
               {editingId ? 'Edit service' : 'Add service'}
@@ -525,6 +630,9 @@ export const ServicesPricesScreen: React.FC = () => {
                   onChange={(e) => setServiceForm((p) => ({ ...p, unit: e.target.value }))}
                   required
                 />
+                <p className="text-xs text-muted-foreground">
+                  Charged per what? e.g. per return, per month, per job
+                </p>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="svc-gst">GST %</Label>
@@ -539,6 +647,67 @@ export const ServicesPricesScreen: React.FC = () => {
                 />
               </div>
             </div>
+            <label className="flex items-start gap-2 text-sm text-foreground">
+              <input
+                type="checkbox"
+                className="mt-1 size-4 accent-primary"
+                checked={serviceForm.requiresAcceptanceCheck}
+                onChange={(e) =>
+                  setServiceForm((p) => ({
+                    ...p,
+                    requiresAcceptanceCheck: e.target.checked,
+                  }))
+                }
+              />
+              <span>
+                Needs a client acceptance check (for example audit work)
+              </span>
+            </label>
+
+            {!editingId && (
+              <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-3">
+                <h3 className="text-sm font-medium text-foreground">First price</h3>
+                <div className="space-y-1.5">
+                  <Label htmlFor="svc-effective">Effective from</Label>
+                  <Input
+                    id="svc-effective"
+                    type="date"
+                    value={serviceForm.effectiveFrom}
+                    onChange={(e) =>
+                      setServiceForm((p) => ({ ...p, effectiveFrom: e.target.value }))
+                    }
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="svc-standard">Standard price, ₹</Label>
+                  <Input
+                    id="svc-standard"
+                    inputMode="decimal"
+                    placeholder="e.g. 5000 or 5000.00"
+                    value={serviceForm.standardRupees}
+                    onChange={(e) =>
+                      setServiceForm((p) => ({ ...p, standardRupees: e.target.value }))
+                    }
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="svc-minimum">Minimum price, ₹</Label>
+                  <Input
+                    id="svc-minimum"
+                    inputMode="decimal"
+                    placeholder="e.g. 3500 or 3500.00"
+                    value={serviceForm.minimumRupees}
+                    onChange={(e) =>
+                      setServiceForm((p) => ({ ...p, minimumRupees: e.target.value }))
+                    }
+                    required
+                  />
+                </div>
+              </div>
+            )}
+
             {serviceFormError && <p className="text-sm text-destructive">{serviceFormError}</p>}
             <div className="flex justify-end gap-2">
               <Button

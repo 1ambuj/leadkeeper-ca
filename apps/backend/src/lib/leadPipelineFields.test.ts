@@ -116,6 +116,9 @@ describe('rupeesStringToPaise edge cases', () => {
 
   it('rejects invalid strings', () => {
     assert.equal(rupeesStringToPaise('12.345'), null);
+    assert.equal(rupeesStringToPaise('12000.005'), null);
+    assert.equal(rupeesStringToPaise('0'), null);
+    assert.equal(rupeesStringToPaise('-5'), null);
     assert.equal(rupeesStringToPaise('-1'), null);
     assert.equal(rupeesStringToPaise('abc'), null);
   });

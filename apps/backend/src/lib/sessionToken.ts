@@ -22,22 +22,27 @@ export function sessionIdleMs(): number {
   return (Number.isFinite(hours) && hours > 0 ? hours : 2) * 60 * 60 * 1000;
 }
 
+/**
+ * Production is split across hosts (Vercel frontend → Render API), so the
+ * session cookie must be SameSite=None; Secure. Localhost keeps Lax.
+ */
 export function accessCookieOptions() {
   const isProd = process.env.NODE_ENV === 'production';
   return {
     httpOnly: true,
     secure: isProd,
-    sameSite: 'lax' as const,
+    sameSite: (isProd ? 'none' : 'lax') as 'none' | 'lax',
     path: '/',
     maxAge: sessionAbsoluteMs(),
   };
 }
 
 export function clearAccessCookieOptions() {
+  const isProd = process.env.NODE_ENV === 'production';
   return {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax' as const,
+    secure: isProd,
+    sameSite: (isProd ? 'none' : 'lax') as 'none' | 'lax',
     path: '/',
   };
 }
