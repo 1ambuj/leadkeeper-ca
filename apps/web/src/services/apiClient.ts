@@ -15,7 +15,9 @@ export class ApiError extends Error {
 /**
  * API origin for browser fetch.
  * Local: VITE_API_URL or http://localhost:4000
- * Production (Vercel + Render): set VITE_API_URL to the Render URL at build time.
+ * Production on Vercel: leave VITE_API_URL unset so requests stay same-origin
+ * (`/api/...`). vercel.json proxies `/api` to Render so the session cookie
+ * is first-party (browsers block cross-site cookies to onrender.com).
  */
 export function apiBase(): string {
   const configured = (import.meta.env.VITE_API_URL as string | undefined)?.replace(

@@ -40,7 +40,13 @@ try {
 
 const app = express();
 
-app.use(helmet());
+app.set('trust proxy', 1);
+app.use(
+  helmet({
+    // Browser may call the API cross-origin during local/prod debugging.
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  })
+);
 app.use(
   cors({
     origin: env.CORS_ORIGIN,
